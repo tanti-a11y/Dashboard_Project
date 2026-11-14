@@ -1,0 +1,24 @@
+.env*
+credentials*.json
+*.py
+!api/*.py
+__pycache__
+
+# file agen/OpenRig: bukan bagian aplikasi, jangan ikut ter-upload
+.claude
+.agents
+.codex
+.openrig
+.mcp.json
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+.git
+
+# dokumen/arsip lokal & file sistem OneDrive/Drive: jangan ikut ter-upload (bisa diunduh publik)
+*.pdf
+*.zip
+*.md
+desktop.ini
+public
+node_modules

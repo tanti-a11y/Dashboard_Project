@@ -1,0 +1,23 @@
+.vercel
+.env*
+credentials*.json
+
+# hasil build & cache
+node_modules/
+public/
+__pycache__/
+*.pyc
+
+# dokumen internal (audit keamanan) & file sistem OneDrive
+*.pdf
+desktop.ini
+
+# konfigurasi agen lokal (bukan bagian aplikasi)
+.agents/
+.claude/
+.codex/
+.openrig/
+.mcp.json
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
