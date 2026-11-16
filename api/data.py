@@ -277,11 +277,21 @@ def content_read(tab, cmap, vals, bad_dates, extra=None, bad_users=None):
 
 def week_ranges(labels):
     """['SC JUNE W1 (1–7)', ...] -> [{'n':1,'from':1,'to':7}, ...]"""
+    """Format yang diterima (isi dalam kurung bebas, yang diambil hanya tanggal):
+    'W1 (1-7)', 'W1 (1 - 7 Nov)', 'W1 (1 Nov - 7 Nov)', 'W1 (01/11 - 07/11)', 'W1 (1/11/2026-7/11/2026)',
+    'Week 1 (1-7)', 'Minggu 1 (1-7)', 'W 1 (1–7)'."""
     out = []
     for lab in labels:
-        m = re.search(r'W(\d)\s*\((\d+)\D+(\d+)\)', str(lab))
-        if m:
-            out.append({'n': int(m.group(1)), 'from': int(m.group(2)), 'to': int(m.group(3))})
+        m = re.search(r'(?:\bW(?:EEK)?|\bMINGGU)\s*(\d)\s*\(([^)]*)\)', str(lab), re.I)
+        if not m:
+            continue
+        inner = m.group(2)
+        # tanggal berformat d/m atau d/m/y (pemisah / atau .): ambil harinya saja
+        dates = re.findall(r'(\d{1,2})[/.]\d{1,2}(?:[/.]\d{2,4})?', inner)
+        if len(dates) != 2:
+            dates = re.findall(r'\d+', inner)  # '1-7', '1 Nov - 7 Nov' (nama bulan bukan angka)
+        if len(dates) == 2:
+            out.append({'n': int(m.group(1)), 'from': int(dates[0]), 'to': int(dates[1])})
     return out
 
 

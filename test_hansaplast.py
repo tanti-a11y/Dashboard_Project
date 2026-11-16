@@ -37,4 +37,11 @@ assert v == [['2026-10-05', 'a', '111', 300, 'P' * 89 + '…']], v
 v = data.video_list(vals, {k: c for k, c in cmap.items() if k != 'gmv'}, {'222': 50}, {'222': 'Salep'})
 assert v == [['2026-10-06', 'b', '222', 50, 'Salep']], v
 assert data.video_list(vals, {k: c for k, c in cmap.items() if k != 'vid'}) is None
+# label minggu: format bebas di dalam kurung (Blood Nov 2026)
+for lab, rng in [('TAP NOV W1 (1-7)', (1, 7)), ('W2 (8 - 14 Nov)', (8, 14)), ('W3 (15 Nov - 21 Nov)', (15, 21)),
+                 ('W4 (22/11 - 28/11)', (22, 28)), ('W5 (29/11/2026-30/11/2026)', (29, 30)), ('Week 1 (1-7)', (1, 7))]:
+    ws = data.week_ranges([lab])
+    assert len(ws) == 1 and (ws[0]['from'], ws[0]['to']) == rng, (lab, ws)
+assert data.week_ranges(['TAP NOV W1']) == [] and data.week_ranges(['NEW1 (1-7)']) == []
+
 print('ok')
