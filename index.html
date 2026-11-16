@@ -566,7 +566,7 @@
   .rpt .n{text-align:right;font-variant-numeric:tabular-nums}
   .rpt tr.tot td{font-weight:700}
   .rpt a{color:#1a1a1a}
-  .rpt .muted{color:#777}
+  .rpt .muted{color:#777} .rpt .cap{color:#666;font-size:12px;margin:4px 0 0}
   .rpt .foot{color:#888;font-size:11px;margin-top:24px}
   .rpt .tw{overflow-x:auto}
   .rpt .ed{outline:1px dashed #d9a800;outline-offset:2px;background:#fffbe6;border-radius:2px;min-width:2em;display:inline}
@@ -2754,10 +2754,10 @@
     if (!weekly && pm && !pm._broken) {
       const pws = weeksOf(pm, 0), pk = pws.length ? weekByN(pm, pws[pws.length - 1]) : null;
       const pDays = pm._complete ? pm._dim : Math.min(pm._dim, pm._dLast || (pk ? pk.to : 0));
-      if (pws.length && pDays) { pRows = creatorRows(pm, pws); prev = { label: pm.label, days: pDays }; }
+      if (pws.length && pDays) { pRows = creatorRows(pm, pws); prev = { label: pm.label, days: pDays, span: [isoOf(pm.key, 1), isoOf(pm.key, pDays)], full: pm };}
     } else if (weekly) {
       const pw = w > 1 && weeksOf(mo, 0).includes(w - 1) ? [mo, w - 1] : !weekly || !pm || pm._broken ? null : (() => { const ns = weeksOf(pm, 0); return ns.length ? [pm, ns[ns.length - 1]] : null; })();
-      if (pw && pw[1]) { const x = weekByN(pw[0], pw[1]); pRows = creatorRows(pw[0], [pw[1]]); prev = { label: `W${pw[1]} ${pw[0].label}`, days: x.to - x.from + 1 }; }
+      if (pw && pw[1]) { const x = weekByN(pw[0], pw[1]); pRows = creatorRows(pw[0], [pw[1]]); prev = { label: `W${pw[1]} ${pw[0].label}`, days: x.to - x.from + 1, span: [isoOf(pw[0].key, x.from), isoOf(pw[0].key, x.to)] }; }
     }
     if (prev) {
       Object.assign(prev, { gmv: sum(pRows.map((r) => r.gmv)), ls: sum(pRows.map((r) => r.ls)), sv: sum(pRows.map((r) => r.sv)), sl: sum(pRows.map((r) => r.sl)) });
@@ -2823,7 +2823,7 @@
     const topP = prods ? prods.filter((p) => p[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 10) : [];
     const topC = P.rows.filter((r) => r.gmv > 0).sort((x, y) => y.gmv - x.gmv || x.u.localeCompare(y.u)).slice(0, 10);
     let prev = null;
-    if (PR && PR.gmv) prev = { label: longRange(R.pa, R.pb), days: R.pdays, gmv: PR.gmv, perHari: PR.gmv / R.pdays,
+    if (PR && PR.gmv) prev = { label: longRange(R.pa, R.pb), days: R.pdays, span: [R.pa, R.pb], gmv: PR.gmv, perHari: PR.gmv / R.pdays,
       ls: sum(PR.rows.map((r) => r.ls)), sv: sum(PR.rows.map((r) => r.sv)), sl: sum(PR.rows.map((r) => r.sl)),
       rows: PR.rows, vid: PR.vid, live: PR.live, posting: PR.posting, berGmv: PR.berGmv };
     const nowG = new Map(P.rows.map((r) => [r.u.toLowerCase(), r.gmv]));
@@ -2862,9 +2862,11 @@
         kreatorNaik: C.up.map((x) => ({ u: x.u, sekarang: r(x.a), sebelumnya: r(x.b) })), kreatorTurun: C.down.map((x) => ({ u: x.u, sekarang: r(x.a), sebelumnya: r(x.b) })) } : null; })(),
       konten: { video: M.sv, live: M.ls, targetVideo: r(M.tSv), targetLive: r(M.tLs), gmvPerVideo: r(M.perVid), gmvPerLive: r(M.perLive) },
       topVideo: M.topV.map((v) => ({ kreator: v[1], produk: clip(v[4] || '', 60), gmv: r(v[3]), tanggal: v[0] })),
-      produk: M.topP.map((x) => ({ nama: clip(x[0], 70), gmv: r(x[1]), qty: r(x[2]) })),
+      produk: (() => { const PP = rptPrevProducts(M); return M.topP.map((x) => ({ nama: clip(x[0], 70), gmv: r(x[1]), qty: r(x[2]),
+        ...(PP ? { gmvPembanding: r((PP.get(String(x[0]).trim()) || [0])[0]) } : {}) })); })(),
       kreator: { terdaftar: M.kre.roster, diakuisisi: M.kre.acq, aktifPosting: M.kre.posting, menghasilkanGmv: M.kre.berGmv,
-        porsiTop5Persen: p(M.top5), top: M.topC.map((c) => ({ u: c.u, ls: r(c.ls), sv: r(c.sv), sl: r(c.sl), total: r(c.gmv) })),
+        porsiTop5Persen: p(M.top5), top: (() => { const PC = rptPrevCreators(M); return M.topC.map((c) => ({ u: c.u, ls: r(c.ls), sv: r(c.sv), sl: r(c.sl), total: r(c.gmv),
+          ...(PC ? { totalPembanding: r(PC.get(c.u.toLowerCase()) || 0) } : {}) })); })(),
         jumlahBaruBerGmv: M.freshN, baruBerGmv: M.fresh, top10PeriodeLaluTanpaGmvSekarang: M.stopped },
     };
   }
@@ -2954,6 +2956,20 @@
     return T;
   }
 
+  // MoM Top Produk & Kreator (user 16 Nov 2026): nilai di periode pembanding yang sedang dipakai.
+  // Produk: data produk harian rentang pembanding; bulanan tanpa data harian -> tab produk bulan lalu (hanya kalau bulan itu penuh).
+  function rptPrevProducts(M) {
+    const p = M.prev;
+    if (!p || !p.span) return null;
+    const by = new Map(), add = (nm, g, q) => { const k = String(nm).trim(), o = by.get(k) || [0, 0]; o[0] += g; o[1] += q; by.set(k, o); };
+    const mp = rangeProducts(p.span[0], p.span[1]);
+    if (mp) { const info = prodInfoMap(); for (const [id, v] of mp) add((info.get(id) || [id])[0], v.gmv, v.qty); return by; }
+    if (p.full && p.full._complete && p.days === p.full._dim) { for (const pr of p.full.products) add(pr[1], pr[3], pr[4]); return by; }
+    return null;
+  }
+  const rptPrevCreators = (M) => (M.prev && M.prev.rows ? new Map(M.prev.rows.map((r) => [r.u.toLowerCase(), r.gmv])) : null);
+  const momTxt = (a, b) => (b == null ? dash : b === 0 ? (a > 0 ? 'baru' : dash) : `${a >= b ? '▲' : '▼'} ${pc1(Math.abs(a - b) / b)}`);
+
   function rptDocHTML(M, T) {
     const ed = (path, tag = 'p', lead = '') => `<${tag}>${lead}<span class="ed" contenteditable="true" spellcheck="false" data-ed="${path}" data-ph="Tulis analisis…">${esc(T(path))}</span></${tag}>`;
     const tbl = (head, rows, foot, nums) => `<div class="tw"><table><thead><tr>${head.map((h, j) => `<th${nums.includes(j) ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead>
@@ -3031,22 +3047,31 @@
       ${ed('video', 'p', '<b>Insight konten:</b> ')}
 
       ${H2('Top Produk')}
-      ${M.prods == null ? `<p class="muted">${esc(M.prodNote)}</p>` : M.topP.length
-        ? tbl(['No', 'Produk', 'GMV TAP+SC (Rp)', 'Qty Sold', 'Kontribusi GMV'], M.topP.map((x, j) => [j + 1, esc(clip(x[0], 70)), n0(x[1]), n0(x[2]), M.prodTot ? pc1(x[1] / M.prodTot) : dash]),
-          ['', 'Total', n0(M.prodTot), n0(M.prodQty), '100%'], [2, 3, 4]) : '<p class="muted">Belum ada penjualan produk di periode ini.</p>'}
+      ${(() => { if (M.prods == null) return `<p class="muted">${esc(M.prodNote)}</p>`;
+        if (!M.topP.length) return '<p class="muted">Belum ada penjualan produk di periode ini.</p>';
+        const PP = rptPrevProducts(M), pg = (x) => (PP ? (PP.get(String(x[0]).trim()) || [0, 0])[0] : null), pTot = PP ? sum([...PP.values()].map((v) => v[0])) : null;
+        return (M.prev && !PP ? `<p class="muted">Data produk periode pembanding (${esc(M.prev.label)}) tidak tersedia, jadi kolom pembanding tidak ditampilkan.</p>` : '')
+          + (PP ? `<p class="cap">Kolom pembanding = ${esc(M.prev.label)}.</p>` : '')
+          + tbl(['No', 'Produk', 'GMV (Rp)', 'Qty', 'Kontribusi', ...(PP ? ['GMV Pembanding (Rp)', 'Perubahan'] : [])],
+            M.topP.map((x, j) => [j + 1, esc(clip(x[0], PP ? 48 : 70)), n0(x[1]), n0(x[2]), M.prodTot ? pc1(x[1] / M.prodTot) : dash, ...(PP ? [n0(pg(x)), momTxt(x[1], pg(x))] : [])]),
+            ['', 'Total', n0(M.prodTot), n0(M.prodQty), '100%', ...(PP ? [n0(pTot), momTxt(M.prodTot, pTot)] : [])], PP ? [2, 3, 4, 5, 6] : [2, 3, 4]); })()}
       ${M.prods == null ? '' : ed('produk', 'p', '<b>Analisis:</b> ')}
 
       ${H2('Performa Kreator')}
       <h3>${s - 1}.1 Ringkasan Kreator</h3>
-      ${tbl(['Metrik', 'Jumlah', 'Catatan'], [
-        ['Kreator terdaftar di roster', n0(M.kre.roster), esc(M.rosterNote || M.mo.label)],
-        !M.weekly && M.kre.acq != null && ['Kreator diakuisisi', n0(M.kre.acq), M.mo.target.creator ? `Target ${n0(M.mo.target.creator)} (${pc1(M.kre.acq / M.mo.target.creator)})` : dash],
-        ['Kreator aktif posting konten', n0(M.kre.posting), 'Mengunggah video atau live di periode ini'],
-        ['Kreator yang menghasilkan GMV', n0(M.kre.berGmv), M.kre.roster ? `${pc1(M.kre.berGmv / M.kre.roster)} dari kreator terdaftar` : dash],
-      ].filter(Boolean), null, [1])}
+      ${(() => { const pv = M.prev, mom = (a, b) => (pv ? [n0(b), momTxt(a, b)] : []);
+        return (pv ? `<p class="cap">Kolom pembanding = ${esc(pv.label)}.</p>` : '') + tbl(['Metrik', 'Jumlah', 'Catatan', ...(pv ? ['Pembanding', 'Perubahan'] : [])], [
+        ['Kreator terdaftar di roster', n0(M.kre.roster), esc(M.rosterNote || M.mo.label), ...(pv ? [dash, dash] : [])],
+        !M.weekly && M.kre.acq != null && ['Kreator diakuisisi', n0(M.kre.acq), M.mo.target.creator ? `Target ${n0(M.mo.target.creator)} (${pc1(M.kre.acq / M.mo.target.creator)})` : dash, ...(pv ? [dash, dash] : [])],
+        ['Kreator aktif posting konten', n0(M.kre.posting), 'Mengunggah video atau live di periode ini', ...mom(M.kre.posting, pv && pv.posting)],
+        ['Kreator yang menghasilkan GMV', n0(M.kre.berGmv), M.kre.roster ? `${pc1(M.kre.berGmv / M.kre.roster)} dari kreator terdaftar` : dash, ...mom(M.kre.berGmv, pv && pv.berGmv)],
+      ].filter(Boolean), null, pv ? [1, 3, 4] : [1]); })()}
       <h3>${s - 1}.2 Top 10 Kreator berdasarkan GMV</h3>
-      ${M.topC.length ? tbl(['No', 'Kreator', 'GMV LS (Rp)', 'GMV SV (Rp)', 'GMV SL (Rp)', 'Total GMV (Rp)'],
-        M.topC.map((r, j) => [j + 1, esc(r.u), n0(r.ls), n0(r.sv), n0(r.sl), n0(r.gmv)]), null, [2, 3, 4, 5]) : '<p class="muted">Belum ada kreator yang menghasilkan GMV.</p>'}
+      ${(() => { if (!M.topC.length) return '<p class="muted">Belum ada kreator yang menghasilkan GMV.</p>';
+        const PC = rptPrevCreators(M), pg = (r) => (PC ? PC.get(r.u.toLowerCase()) || 0 : null);
+        return (PC ? `<p class="cap">GMV dalam Rupiah. Kolom pembanding = ${esc(M.prev.label)}.</p>` : '')
+          + tbl(PC ? ['No', 'Kreator', 'LS', 'SV', 'SL', 'Total', 'Pembanding', 'Perubahan'] : ['No', 'Kreator', 'GMV LS (Rp)', 'GMV SV (Rp)', 'GMV SL (Rp)', 'Total GMV (Rp)'],
+          M.topC.map((r, j) => [j + 1, esc(r.u), n0(r.ls), n0(r.sv), n0(r.sl), n0(r.gmv), ...(PC ? [n0(pg(r)), momTxt(r.gmv, pg(r))] : [])]), null, PC ? [2, 3, 4, 5, 6, 7] : [2, 3, 4, 5]); })()}
       ${ed('kreator', 'p', '<b>Analisis:</b> ')}
 
       ${H2('Insight, Evaluasi, dan Rencana ke Depan')}
@@ -3343,7 +3368,12 @@
 
       // top produk
       sl = frame('Top Produk');
-      if (M.topP.length) table(sl, ['No', 'Produk', 'GMV TAP+SC (Rp)', 'Qty', 'Kontribusi'],
+      const PP = rptPrevProducts(M), ppg = (x) => (PP.get(String(x[0]).trim()) || [0, 0])[0];
+      if (M.topP.length && PP) table(sl, ['No', 'Produk', 'GMV (Rp)', 'Qty', 'Kontribusi', 'Pembanding (Rp)', 'Perubahan'],
+        [...M.topP.map((x, j) => [j + 1, clip(x[0], 30), n0(x[1]), n0(x[2]), M.prodTot ? pc1(x[1] / M.prodTot) : dash, n0(ppg(x)), momTxt(x[1], ppg(x))]),
+          ['', 'Total', n0(M.prodTot), n0(M.prodQty), '100%', n0(sum([...PP.values()].map((v) => v[0]))), momTxt(M.prodTot, sum([...PP.values()].map((v) => v[0])))]],
+        0.6, 1.4, 8.6, [0.5, 2.9, 1.25, 0.6, 1.05, 1.25, 1.05], { fs: 10, boldLast: true });
+      else if (M.topP.length) table(sl, ['No', 'Produk', 'GMV TAP+SC (Rp)', 'Qty', 'Kontribusi'],
         [...M.topP.map((x, j) => [j + 1, clip(x[0], 38), n0(x[1]), n0(x[2]), M.prodTot ? pc1(x[1] / M.prodTot) : dash]), ['', 'Total', n0(M.prodTot), n0(M.prodQty), '100%']],
         0.6, 1.4, 8.6, [0.6, 4.0, 1.7, 0.9, 1.4], { fs: 11, boldLast: true });
       else sl.addText(M.prodNote || 'Belum ada penjualan produk di periode ini.', { x: 0.6, y: 1.6, w: 8.6, h: 1, fontFace: F, fontSize: 15, color: GREY });
@@ -3368,7 +3398,11 @@
 
       // top 10 kreator
       sl = frame('Top 10 Kreator berdasarkan GMV');
-      if (M.topC.length) table(sl, ['No', 'Kreator', 'GMV LS', 'GMV SV', 'GMV SL', 'Total GMV'], M.topC.map((r, j) => [j + 1, r.u, n0(r.ls), n0(r.sv), n0(r.sl), n0(r.gmv)]),
+      const PC = rptPrevCreators(M), pcg = (r) => PC.get(r.u.toLowerCase()) || 0;
+      if (M.topC.length && PC) table(sl, ['No', 'Kreator', 'GMV LS', 'GMV SV', 'GMV SL', 'Total GMV', 'Pembanding', 'Perubahan'],
+        M.topC.map((r, j) => [j + 1, r.u, n0(r.ls), n0(r.sv), n0(r.sl), n0(r.gmv), n0(pcg(r)), momTxt(r.gmv, pcg(r))]),
+        0.6, 1.4, 8.6, [0.45, 1.9, 1.0, 1.0, 1.0, 1.1, 1.1, 1.05], { fs: 10 });
+      else if (M.topC.length) table(sl, ['No', 'Kreator', 'GMV LS', 'GMV SV', 'GMV SL', 'Total GMV'], M.topC.map((r, j) => [j + 1, r.u, n0(r.ls), n0(r.sv), n0(r.sl), n0(r.gmv)]),
         0.6, 1.4, 8.6, [0.6, 2.6, 1.35, 1.35, 1.35, 1.35], { fs: 12 });
       kbox(sl, 9.45, 1.4, 3.35, 1.7, 'Porsi GMV Top 10', pc1(M.top10), `dari total GMV ${M.unit.toLowerCase()} ini`);
       tbox(sl, 9.45, 3.3, 3.35, 3.4, 'Analisis', T('kreator'));
