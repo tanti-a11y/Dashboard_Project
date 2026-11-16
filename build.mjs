@@ -16,4 +16,9 @@ for (const f of ['index.html', 'privacy.html']) {
   writeFileSync(`public/${f}`, s);
 }
 for (const f of readdirSync('.').filter((f) => /^(favicon|logo-[\w-]+)\.(png|webp)$/.test(f))) copyFileSync(f, `public/${f}`);
+// foto report per brand (report-img/<brand>/*.jpg): latar PPT & PDF halaman Report
+for (const b of readdirSync('report-img', { withFileTypes: true }).filter((d) => d.isDirectory())) {
+  mkdirSync(`public/report-img/${b.name}`, { recursive: true });
+  for (const f of readdirSync(`report-img/${b.name}`).filter((f) => /\.(jpe?g|png|webp)$/i.test(f))) copyFileSync(`report-img/${b.name}/${f}`, `public/report-img/${b.name}/${f}`);
+}
 console.log('public/:', readdirSync('public').join(', '));
