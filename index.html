@@ -2696,7 +2696,8 @@
   // foto latar report per brand (folder report-img/<brand>/, nama file = peran). Brand tanpa daftar: desain warna polos.
   // Blood: dari PPT contoh dashboard Blood (user 16 Nov 2026). Brand lain menyusul kalau fotonya sudah ada.
   const RPT_PHOTO_ROLES = ['cover-left', 'cover-right', 'header', 'bg', 'divider-1', 'divider-2', 'divider-3', 'closing', 'products'];
-  const RPT_PHOTOS = { blood: RPT_PHOTO_ROLES };
+  // Cussons, NPURE, Hansaplast: foto dari situs resmi brand (cussonsbaby.co.id, npure.co.id, hansaplast.id), diwarnai warna brand
+  const RPT_PHOTOS = { blood: RPT_PHOTO_ROLES, cussons: RPT_PHOTO_ROLES, npure: RPT_PHOTO_ROLES, hansaplast: RPT_PHOTO_ROLES };
   const rptPhotoUrl = (brand, role) => (RPT_PHOTOS[brand] && RPT_PHOTOS[brand].includes(role) ? `report-img/${brand}/${role}.jpg` : null);
   const dash = '—';
   const pc1 = (x) => (x == null || !isFinite(x) ? dash : nf1.format(x * 100) + '%');
