@@ -348,10 +348,18 @@ def daily_block(gmv_rows, yr, mm, videos, lives, roster):
 
 def fetch_sheets(spreadsheet_id=SPREADSHEET_ID):
     from google.auth.transport.requests import AuthorizedSession
-    from google.oauth2 import service_account
 
-    creds = service_account.Credentials.from_service_account_info(
-        json.loads(os.environ['GOOGLE_SERVICE_ACCOUNT_JSON']), scopes=SCOPES)
+    if os.environ.get('GOOGLE_OAUTH_REFRESH_TOKEN'):
+        # OAuth akun Google pemilik dashboard (refresh token dibuat sekali lewat get_oauth_token.py)
+        from google.oauth2.credentials import Credentials
+        creds = Credentials(None, refresh_token=os.environ['GOOGLE_OAUTH_REFRESH_TOKEN'],
+                            token_uri='https://oauth2.googleapis.com/token',
+                            client_id=os.environ['GOOGLE_OAUTH_CLIENT_ID'],
+                            client_secret=os.environ['GOOGLE_OAUTH_CLIENT_SECRET'], scopes=SCOPES)
+    else:
+        from google.oauth2 import service_account
+        creds = service_account.Credentials.from_service_account_info(
+            json.loads(os.environ['GOOGLE_SERVICE_ACCOUNT_JSON']), scopes=SCOPES)
     session = AuthorizedSession(creds)
     base = f'https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}'
 
