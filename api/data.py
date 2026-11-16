@@ -143,7 +143,9 @@ def perf_figures(summary, weekly, perf_tab, missing_name, warnings, vb_tab, ls_t
     week_target = [num_or_none(v) for _, v in wk_cells]
     if not all(isinstance(v, (int, float)) and v > 1000 for v in week_target):
         week_target = None  # Juni isinya persentase, bukan Rupiah -> dianggap tidak ada
-    broken_w = [f'{col_letter(c)}{wrow} {describe(v)}' for c, v in wk_cells if is_broken(v) and not no_target(v)]
+    # teks (mis. salah ketik "16.596.25") dihitung rusak juga: dulu terbaca diam-diam sebagai angka lain
+    broken_w = [f'{col_letter(c)}{wrow} {describe(v)}' for c, v in wk_cells
+                if (is_broken(v) or (isinstance(v, str) and v.strip())) and not no_target(v)]
     if broken_w:
         warnings.append(f'Target mingguan di tab "{perf_tab}" bukan angka ({", ".join(broken_w)}). '
                         'Target per minggu yang tampil adalah PERKIRAAN (target bulan dibagi rata per hari), '
@@ -167,6 +169,14 @@ def perf_figures(summary, weekly, perf_tab, missing_name, warnings, vb_tab, ls_t
     elif missing:
         warnings.append(f'Angka resmi di tab "{perf_tab}" tidak tersedia: ' + '; '.join(missing) + '.')
     return target, official
+
+
+def dup_matters(kept, ls, sv, sc, tap):
+    """Baris username ganda yang diabaikan perlu diperingatkan? Tidak kalau barisnya kosong (semua 0) atau angkanya sama
+    persis dengan baris yang dihitung (salinan, mis. username dengan spasi/enter di belakang) -> tidak ada data yang hilang."""
+    if not (ls or sv or any(sc) or any(tap)):
+        return False
+    return (ls, sv, list(sc), list(tap)) != (kept[1], kept[2], list(kept[3]), list(kept[4]))
 
 
 def header_index(users):
@@ -553,7 +563,8 @@ def build(titles, batch, brand='cussons', aff=None):
             sc = [num(cell(r, CP_SC0 + k)) for k in range(15)]
             tap = [num(cell(r, CP_TAP0 + k)) for k in range(15)]
             if u.lower() in creators:  # username dobel di roster -> hanya baris pertama yang dihitung (aturan owner)
-                dupes.setdefault(u.lower(), [creators[u.lower()][7]]).append(ri + 1)
+                if dup_matters(creators[u.lower()], num(cell(r, CP_LS)), num(cell(r, CP_SV)), sc, tap):
+                    dupes.setdefault(u.lower(), [creators[u.lower()][7]]).append(ri + 1)
                 continue
             creators[u.lower()] = [u, num(cell(r, CP_LS)), num(cell(r, CP_SV)), sc, tap, [0] * 5, [0] * 5, ri + 1]
         if dupes:
@@ -1090,8 +1101,19 @@ def build_npure(titles, batch, doc_title, brand='npure'):
         pw = slot_weeks(perf_labels, dim)
         tw = slot_weeks(c['tap_labels'], dim) if c else {}
         sw = slot_weeks(c['sc_labels'], dim) if c else {}
-        perf_valid = len(pw) == 5 and all(pw[n + 1]['from'] == pw[n]['to'] + 1 for n in range(1, 5)) \
-            and pw[1]['from'] == 1 and pw[5]['to'] == dim
+        pn = sorted(pw)  # minggu yang berlabel sah; bulan boleh 4 atau 5 minggu (user 16 Nov 2026)
+        perf_valid = len(pn) >= 4 and pn == list(range(1, len(pn) + 1)) and pw[1]['from'] == 1 and pw[pn[-1]]['to'] == dim \
+            and all(pw[n + 1]['from'] == pw[n]['to'] + 1 for n in pn[:-1])
+        if perf_valid and g_i is not None:
+            # target GMV mingguan resmi untuk minggu yang ada; target di slot setelah minggu terakhir = tidak punya minggu
+            wn = [num_or_none(cell(weekly, k)) for k in WEEK_COLS]
+            if all(isinstance(wn[k], (int, float)) and wn[k] > 1000 for k in range(len(pn))):
+                target['weekly'] = [wn[k] if k < len(pn) else None for k in range(5)]
+            for k in range(len(pn), 5):
+                if wn[k]:
+                    warnings.append(f'Target GMV W{k + 1} di tab "{perf_tab}" ({col_letter(WEEK_COLS[k])}{g_i + 4}: '
+                                    f'{rp(wn[k])}) terisi, padahal {BULAN_ID[mm]} hanya {len(pn)} minggu; target itu tidak '
+                                    'masuk minggu mana pun (target bulanan tetap angka di baris ringkasan).')
         source = pw if perf_valid else tw
         if not perf_valid and perf_ok and c:
             warnings.append(f'Label minggu di tab "{perf_tab}" tidak lengkap/tidak berurutan; '
@@ -1137,7 +1159,8 @@ def build_npure(titles, batch, doc_title, brand='npure'):
             sc = [num(vals[c['sc'] - c['ls'] + k]) for k in range(15)]
             tap = [num(vals[c['tap'] - c['ls'] + k]) for k in range(15)]
             if u.lower() in creators:
-                dupes.setdefault(u.lower(), [creators[u.lower()][7]]).append(ri + 1)
+                if dup_matters(creators[u.lower()], num(vals[0]), num(vals[1]), sc, tap):
+                    dupes.setdefault(u.lower(), [creators[u.lower()][7]]).append(ri + 1)
                 continue
             for k in range(5):
                 cells = [vals[c[src] - c['ls'] + 3 * k + j] for src in ('sc', 'tap') for j in range(3)]
@@ -1204,6 +1227,8 @@ def build_npure(titles, batch, doc_title, brand='npure'):
             vals = [cell(cell(perf, i + 3), k) for k in WEEK_COLS]
             notes = []
             for k, lab in enumerate(labs):
+                if k + 1 not in pw:  # slot setelah minggu terakhir (bulan 4 minggu)
+                    continue
                 ws = week_ranges([lab])
                 if len(ws) != 1 or (ws[0]['from'], ws[0]['to']) != (pw[k + 1]['from'], pw[k + 1]['to']):
                     warnings.append(f'Label minggu {key} di tab "{perf_tab}" ({col_letter(WEEK_COLS[k])}{i + 2}: '
@@ -1212,9 +1237,9 @@ def build_npure(titles, batch, doc_title, brand='npure'):
                     return None
                 if ws[0]['n'] != k + 1:
                     notes.append(f'{col_letter(WEEK_COLS[k])}{i + 2} tertulis W{ws[0]["n"]} ({ws[0]["from"]}–{ws[0]["to"]})')
-            nums = [num_or_none(v) for v in vals]
-            if any(v is None for v in nums):
-                broken = [f'{col_letter(WEEK_COLS[k])}{i + 4} {describe(v)}' for k, v in enumerate(vals) if num_or_none(v) is None]
+            nums = [num_or_none(v) if k + 1 in pw else None for k, v in enumerate(vals)]
+            if any(nums[k] is None for k in range(5) if k + 1 in pw):
+                broken = [f'{col_letter(WEEK_COLS[k])}{i + 4} {describe(v)}' for k, v in enumerate(vals) if k + 1 in pw and num_or_none(v) is None]
                 warnings.append(f'Target mingguan {key} di tab "{perf_tab}" bukan angka ({", ".join(broken)}); '
                                 'target mingguan yang tampil adalah PERKIRAAN (target bulan dibagi rata per hari).')
                 return None
@@ -1233,6 +1258,7 @@ def build_npure(titles, batch, doc_title, brand='npure'):
                 warnings.append(f'Rentang minggu tidak mencakup tanggal {", ".join(map(str, gap_days[:10]))}'
                                 f'{" …" if len(gap_days) > 10 else ""}; video/live di tanggal itu tidak terhitung per minggu.')
         outside = {NP_VB: 0, NP_LS: 0}
+        outside_u = {NP_VB: {}, NP_LS: {}}  # username di luar roster -> jumlah konten (disebut di peringatan)
         cerr = {u: (1 if u in date_err[1] else 0) | (2 if u in date_err[2] else 0) for u in creators}
         for tab, rows, idx in ((NP_VB, videos, 5), (NP_LS, lives, 6)):
             for y, m_, d, u, cnt, _, bad_at in rows:
@@ -1240,6 +1266,7 @@ def build_npure(titles, batch, doc_title, brand='npure'):
                     continue
                 if u not in creators:
                     outside[tab] += cnt
+                    outside_u[tab][u] = outside_u[tab].get(u, 0) + cnt
                     continue
                 wk = week_of_day(weeks, d)
                 if wk:
@@ -1249,8 +1276,10 @@ def build_npure(titles, batch, doc_title, brand='npure'):
                     creators[u][idx][wk - 1] += cnt
         for tab, n in outside.items():
             if n:
-                warnings.append(f'{int(n)} konten di tab "{tab}" bulan ini dari username yang tidak ada di tab "{cp_tab}"; '
-                                'tidak dihitung per creator.')
+                who = sorted(outside_u[tab].items(), key=lambda x: (-x[1], x[0]))
+                names = '; '.join(f'{u} ({int(k)} konten)' for u, k in who[:5]) + (' …' if len(who) > 5 else '')
+                warnings.append(f'{int(n)} konten di tab "{tab}" bulan ini dari username yang tidak ada di tab "{cp_tab}": '
+                                f'{names}. Tidak dihitung per creator; tambahkan username itu ke tab "{cp_tab}" kalau memang creator program.')
 
         # ---- rekonsiliasi: rincian creator vs baris total tab Creator Performance vs tab Performance ----
         cp_total_v = cell(c['total_row'], c['total'])
