@@ -1164,6 +1164,9 @@ def build_npure(titles, batch, doc_title, brand='npure'):
                                         f'padahal minggu itu mulai setelah cut off {cutoff}; angkanya tetap dipakai.')
                     else:  # SETIAP sel 0 setelah cut off = angka bawaan sheet, bukan hasil terukur
                         slot_has[n - 1] = False
+        for k in range(5):  # slot tanpa label yang SEMUA selnya 0 = minggu tidak dipakai (mis. Blood Nov 2026: 4 minggu,
+            if (k + 1) not in source and not slot_nz[k]:  # kolom W5 berisi rumus bernilai 0), bukan definisi rusak
+                slot_has[k] = False
         severe = []
         lost = [k for k in range(5) if (slot_has[k] or slot_gmv[k]) and (k + 1) not in source]
         if lost:
