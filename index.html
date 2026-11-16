@@ -1333,7 +1333,7 @@
     const bln = mo.label.split(' ')[0];
     if ((page === 'produk' || page === 'ringkasan' || page === 'konten' || page === 'report') && isCustom(readState().sp)) {
       const R = creatorRange(mo, w, readState().sp);
-      if (R) return `Tanggal ${rangeText(R.a, R.b)} · pembanding ${rangeText(R.pa, R.pb)}`;
+      if (R) return `Tanggal ${rangeText(R.a, R.b)}${page === 'report' && readState().sp.get('banding') === '0' ? ' · tanpa pembanding' : ` · pembanding ${rangeText(R.pa, R.pb)}`}`;
     }
     if (page === 'produk') {
       if (!w) return `Per bulan · 1–${mo._dim} ${bln}${mo.cutoff ? ` · cut off sheet: ${mo.cutoff}` : ''}`;
@@ -1370,12 +1370,19 @@
     // menunjukkan rentang tampilan lamanya (angka resmi); mengubah satu kotak = pindah ke hitungan per tanggal.
     const Rf = withDates ? filterSpan(mo, i, w, state.page, sp) : null;
     const dateIn = (id, k, v, lab) => `<label class="sr" for="${id}">${lab}</label><input id="${id}" class="field fdate" type="date" min="${Rf.lo}" max="${Rf.hi}" value="${v}" data-set-input="${k}">`;
-    const dateRow = !withDates ? '' : Rf ? `<div class="frow pf">
+    // Report: pembanding bisa dimatikan (?banding=0), mis. cukup satu rentang tanggal (user 16 Nov 2026)
+    const cmpOff = state.page === 'report' && sp.get('banding') === '0';
+    const cmpChips = state.page !== 'report' ? '' : `<div class="fgroup"><span class="flabel">Pembanding</span><div class="chips" role="group" aria-label="Pembanding">${
+      [['', 'Aktif'], ['0', 'Nonaktif']].map(([v, t]) => `<button type="button" class="chip" data-set="banding" data-val="${v}" aria-pressed="${(sp.get('banding') === '0' ? '0' : '') === v}">${t}</button>`).join('')}</div></div>`;
+    const dateRow = !withDates ? '' : Rf && cmpOff ? `<div class="frow pf">
+        <div class="fgroup fdates"><span class="flabel">Tanggal</span>${dateIn('f-dari', 'dari', Rf.a, 'Dari tanggal')}<span class="flabel">s.d.</span>${dateIn('f-sampai', 'sampai', Rf.b, 'Sampai tanggal')}</div>
+        <span class="fsep" aria-hidden="true"></span>${cmpChips}</div>`
+      : Rf ? `<div class="frow pf">
         <div class="fgroup fdates"><span class="flabel">Tanggal</span>${dateIn('f-dari', 'dari', Rf.a, 'Dari tanggal')}<span class="flabel">s.d.</span>${dateIn('f-sampai', 'sampai', Rf.b, 'Sampai tanggal')}</div>
         <span class="fsep" aria-hidden="true"></span>
         <div class="fgroup fdates"><span class="flabel">Pembanding</span>${dateIn('f-pdari', 'pdari', Rf.pa, 'Pembanding dari tanggal')}<span class="flabel">s.d.</span>${dateIn('f-psampai', 'psampai', Rf.pb, 'Pembanding sampai tanggal')}
-          ${Rf.auto || Rf.def ? `<span class="fnote">${esc(Rf.note)}</span>` : '<button type="button" class="chip" data-set="pdari" data-val="" data-also="psampai">Samakan bulan lalu</button>'}</div></div>`
-      : '<div class="frow pf"><span class="fnote">Data harian belum ada untuk bulan ini, jadi periode mengikuti minggu.</span></div>';
+          ${Rf.auto || Rf.def ? `<span class="fnote">${esc(Rf.note)}</span>` : '<button type="button" class="chip" data-set="pdari" data-val="" data-also="psampai">Samakan bulan lalu</button>'}</div>${cmpChips ? `<span class="fsep" aria-hidden="true"></span>${cmpChips}` : ''}</div>`
+      : `<div class="frow pf"><span class="fnote">Data harian belum ada untuk bulan ini, jadi periode mengikuti minggu.</span>${cmpChips ? `<span class="fsep" aria-hidden="true"></span>${cmpChips}` : ''}</div>`;
     if (state.page === 'creator') {
       // status disaring lewat kotak angka di halaman (chip Status di sini dihapus karena dobel, permintaan user 21 Okt)
       extra = `<div class="frow pf">
@@ -2939,7 +2946,7 @@
 
   // teks per bagian: hasil edit > AI > otomatis
   function rptText(M) {
-    const k = rptKey(M.mo, M.w, M.range), ed = RPT_ED[k] || {}, ai = RPT_AI[k] && RPT_AI[k].text, auto = rptAuto(M);
+    const k = (rptKey(M.mo, M.w, M.range) + (M.cmpOff ? '|nc' : '')), ed = RPT_ED[k] || {}, ai = RPT_AI[k] && RPT_AI[k].text, auto = rptAuto(M);
     const T = (path) => { if (ed[path] != null) return ed[path]; const v = ai && pathGet(ai, path); return v != null && v !== '' ? v : pathGet(auto, path); };
     T.list = (key) => ((ai && Array.isArray(ai[key]) && ai[key].length) ? ai[key] : auto[key]).map((_, j) => T(`${key}.${j}`));
     T.plan = () => ((ai && Array.isArray(ai.rencana) && ai.rencana.length) ? ai.rencana : auto.rencana)
@@ -3057,20 +3064,24 @@
         ['% Ach', 'Achievement dibagi target, dikali 100%'], ['Pace', 'Porsi hari yang sudah berjalan dalam bulan (hari data terakhir / jumlah hari)'],
         ['W1 sampai W5', 'Pembagian minggu dalam satu bulan sesuai kalender kerja tim']], null, [])}
       <p class="foot">Dibuat otomatis dari dashboard pada ${esc(new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }))}.
-        ${RPT_AI[rptKey(M.mo, M.w, M.range)] ? 'Teks analisis dibantu AI (Gemma) dan sudah dapat diedit tim.' : 'Teks analisis dibuat otomatis dari angka dashboard.'}</p>
+        ${RPT_AI[(rptKey(M.mo, M.w, M.range) + (M.cmpOff ? '|nc' : ''))] ? 'Teks analisis dibantu AI (Gemma) dan sudah dapat diedit tim.' : 'Teks analisis dibuat otomatis dari angka dashboard.'}</p>
     </article>`;
   }
 
+  // pembanding dimatikan: semua yang berasal dari pembanding dikosongkan (bagian Perbandingan, kalimat "dibanding", kreator berhenti)
+  const noCompare = (M) => Object.assign(M, { prev: null, stopped: [], fresh: [], freshN: 0, pTopN: 0, prevWhy: 'Nonaktif (dimatikan di filter)', cmpOff: true });
   function pageReport(mo, i, w, sp) {
-    const R = isCustom(sp) ? creatorRange(mo, w, sp) : null;
+    const off = sp.get('banding') === '0', R = isCustom(sp) ? creatorRange(mo, w, sp) : null;
     if (R && R.P) {
       const M = reportModelRange(mo, i, w, R);
-      return rptPage(mo, M, rptKey(mo, w, R), `Report tanggal ${rangeText(R.a, R.b)}${R.hasPR ? ` vs ${rangeText(R.pa, R.pb)}` : ' (tanpa pembanding)'}: ubah di kotak Tanggal dan Pembanding di atas.`);
+      if (off) noCompare(M);
+      return rptPage(mo, M, rptKey(mo, w, R) + (off ? '|nc' : ''), `Report tanggal ${rangeText(R.a, R.b)}${off ? ' tanpa pembanding' : R.hasPR ? ` vs ${rangeText(R.pa, R.pb)}` : ' (pembanding tidak tersedia)'}: ubah di kotak Tanggal${off ? '' : ' dan Pembanding'} di atas.`);
     }
     if (!mo._last) return warningBanner(mo) + `<div class="state"><h2>Belum ada data untuk ${esc(mo.label)}</h2><p class="muted">Report bisa dibuat setelah tab Creator Performance bulan ini berisi GMV atau konten.</p></div>`;
     if (w && !mo._wk.some((x) => x.n === w && weeksOf(mo, 0).includes(x.n))) return warningBanner(mo) + emptyWeek(mo, w);
     const M = reportModel(mo, i, w);
-    return rptPage(mo, M, rptKey(mo, w), `${w ? `Report mingguan W${w}` : 'Report bulanan'}: pilih <b>Semua</b>, satu minggu, atau isi kotak <b>Tanggal</b> dan <b>Pembanding</b> di atas.`);
+    if (off) noCompare(M);
+    return rptPage(mo, M, rptKey(mo, w) + (off ? '|nc' : ''), `${w ? `Report mingguan W${w}` : 'Report bulanan'}: pilih <b>Semua</b>, satu minggu, atau isi kotak <b>Tanggal</b> dan <b>Pembanding</b> di atas.`);
   }
   function rptPage(mo, M, k, note) {
     const T = rptText(M);
