@@ -1331,7 +1331,7 @@
   // Judul + periode di bagian atas (contoh: "Minggu 3 · 15-21 Juni")
   function periodText(mo, w, page) {
     const bln = mo.label.split(' ')[0];
-    if ((page === 'produk' || page === 'ringkasan' || page === 'konten') && isCustom(readState().sp)) {
+    if ((page === 'produk' || page === 'ringkasan' || page === 'konten' || page === 'report') && isCustom(readState().sp)) {
       const R = creatorRange(mo, w, readState().sp);
       if (R) return `Tanggal ${rangeText(R.a, R.b)} · pembanding ${rangeText(R.pa, R.pb)}`;
     }
@@ -1359,7 +1359,7 @@
     const months = S.data.months.map((m) =>
       `<button type="button" class="chip" data-set="bulan" data-val="${m.key}" aria-pressed="${m.key === mo.key}" aria-label="${esc(m.label)}">${esc(m.short)}</button>`).join('');
     // tanggal pilihan sendiri (Ringkasan, Creator, Produk, Konten): tidak ada chip minggu yang aktif (rentangnya bukan minggu)
-    const withDates = ['creator', 'ringkasan', 'produk', 'konten'].includes(state.page);
+    const withDates = ['creator', 'ringkasan', 'produk', 'konten', 'report'].includes(state.page);
     const custom = withDates && isCustom(state.sp);
     const weeks = [{ n: 0 }, ...(state.page === 'produk' && mo._pWeeks.length ? mo._pWeeks : mo.weeks)].map((x) =>
       `<button type="button" class="chip" data-set="minggu" data-val="${x.n}" aria-pressed="${!custom && x.n === w}" ${weekDisabled ? 'disabled' : ''}
@@ -2692,7 +2692,7 @@
   const RPT_AI = {};  // `${brand}|${bulan}|${minggu}` -> { text, model }
   const RPT_ED = {};  // kunci sama -> { path: teks hasil edit }
   const RPT_BUSY = {};  // kunci sama -> true selama AI berjalan
-  const rptKey = (mo, w) => `${S.brand}|${mo.key}|${w || 0}`;
+  const rptKey = (mo, w, R) => `${S.brand}|${mo.key}|${w || 0}${R ? `|${R.a}|${R.b}|${R.pa}|${R.pb}` : ''}`;
   // foto latar report per brand (folder report-img/<brand>/, nama file = peran). Brand tanpa daftar: desain warna polos.
   // Blood: dari PPT contoh dashboard Blood (user 16 Nov 2026). Brand lain menyusul kalau fotonya sudah ada.
   const RPT_PHOTO_ROLES = ['cover-left', 'cover-right', 'header', 'bg', 'divider-1', 'divider-2', 'divider-3', 'closing', 'products'];
@@ -2764,7 +2764,7 @@
     const stopped = pTop.filter((r) => !nowG.get(r.u.toLowerCase())).map((r) => ({ u: r.u, gmvSebelumnya: Math.round(r.gmv) }));
     const fresh = pRows && prev ? (() => { const old = new Map(pRows.map((r) => [r.u.toLowerCase(), r.gmv])); return P.rows.filter((r) => r.gmv > 0 && !old.get(r.u.toLowerCase())).sort((x, y) => y.gmv - x.gmv); })() : [];
     return {
-      mo, w, weekly, ws, P, nl, brand: B().name, accent: B().accent, logo: B().logo,
+      mo, w, weekly, ws, P, nl, custom: false, unit: weekly ? 'Minggu' : 'Bulan', jenis: weekly ? 'Mingguan' : 'Bulanan', brand: B().name, accent: B().accent, logo: B().logo,
       periode: weekly ? `W${w} (${wk.from}–${wk.to} ${bln} ${mo.key.slice(0, 4)})` : mo.label,
       cut: mo._complete || (weekly && wk.to <= lastDay) ? (weekly ? `${wk.to} ${mo.label}` : `${mo._dim} ${mo.label} (bulan penuh)`)
         : lastDay ? `${lastDay} ${mo.label} (${weekly ? 'minggu' : 'bulan'} berjalan)` : dash,
@@ -2780,11 +2780,64 @@
     };
   }
 
+  // Report untuk TANGGAL PILIHAN (kotak Tanggal + Pembanding, sama dengan Ringkasan): angka dari data harian creator di roster,
+  // target periode = target bulan dibagi rata per hari (estimasi); tabel per minggu = blok 7 hari mulai tanggal awal.
+  const longDay = (s) => { const d = new Date(s + 'T00:00:00Z'); return `${d.getUTCDate()} ${MONTH_ID[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+  const longRange = (a, b) => (a === b ? longDay(a) : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${longDay(b)}` : `${longDay(a).replace(/ \d{4}$/, a.slice(0, 4) === b.slice(0, 4) ? '' : ' ' + a.slice(0, 4))} – ${longDay(b)}`);
+  function reportModelRange(mo, i, w, R) {
+    const P = R.P, PR = R.PR, nl = noLive();
+    const us = P.rows.map((r) => r.u.toLowerCase());
+    const gD = daySeries(us, R.a, R.b, 'gmv'), cD = daySeries(us, R.a, R.b, 'content'), dates = datesOf(R.a, R.b);
+    const vOK = P.vid != null, lOK = P.live != null;
+    const weeks = [];
+    for (let k = 0, n = 1; k < dates.length; k += 7, n++) {
+      const a = dates[k], b = dates[Math.min(k + 6, dates.length - 1)], sl = gD.slice(k, k + 7), sc = cD.slice(k, k + 7), Rb = { a, b };
+      const ls = sum(sl.map((t) => t[0])), sv = sum(sl.map((t) => t[1])), slk = sum(sl.map((t) => t[2]));
+      weeks.push({ n, lab: `P${n}`, range: rangeText(a, b), from: a, to: b, on: true, t: proTarget(Rb, 'gmv'), g: ls + sv + slk, ls, sv, sl: slk,
+        tSv: proTarget(Rb, 'sv'), tLs: nl ? null : proTarget(Rb, 'ls'), vid: vOK ? sum(sc.map((t) => t[0])) : null, live: lOK ? sum(sc.map((t) => t[1])) : null });
+    }
+    const gmv = P.gmv, ch = { ls: sum(P.rows.map((r) => r.ls)), sv: sum(P.rows.map((r) => r.sv)), sl: sum(P.rows.map((r) => r.sl)) };
+    const tG = proTarget(R, 'gmv'), tSv = proTarget(R, 'sv'), tLs = nl ? null : proTarget(R, 'ls'), sv = P.vid, ls = nl ? null : P.live;
+    const status = (a, t) => { if (a == null || !t) return dash; const r = a / t; return r >= 1 ? 'On track' : r >= 0.6 ? 'Perlu perhatian' : 'Kritis'; };
+    const kpi = [['Konten Short Video (SV)', tSv, sv], !nl && ['Konten Live Streaming (LS)', tLs, ls], ['GMV (Rp)', tG, gmv]]
+      .filter(Boolean).map(([m, t, a]) => ({ m, t, a, r: t && a != null ? a / t : null, st: status(a, t) }));
+    const vs = S.data.videos;
+    const vids = vs ? vs.filter((v) => v[0] >= R.a && v[0] <= R.b).sort((x, y) => y[3] - x[3] || x[1].localeCompare(y[1])) : null;
+    const mp = rangeProducts(R.a, R.b), infoP = prodInfoMap();
+    let prods = null, prodNote = '';
+    if (mp) {
+      const by = new Map();
+      for (const [id, v] of mp) { const nm = String((infoP.get(id) || [id])[0]).trim(), o = by.get(nm) || [nm, 0, 0]; o[1] += v.gmv; o[2] += v.qty; by.set(nm, o); }
+      prods = [...by.values()];
+    } else prodNote = 'Data produk harian tidak tersedia untuk sebagian tanggal ini, jadi Top Produk tidak ditampilkan.';
+    const topP = prods ? prods.filter((p) => p[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 10) : [];
+    const topC = P.rows.filter((r) => r.gmv > 0).sort((x, y) => y.gmv - x.gmv || x.u.localeCompare(y.u)).slice(0, 10);
+    let prev = null;
+    if (PR && PR.gmv) prev = { label: longRange(R.pa, R.pb), days: R.pdays, gmv: PR.gmv, perHari: PR.gmv / R.pdays,
+      ls: sum(PR.rows.map((r) => r.ls)), sv: sum(PR.rows.map((r) => r.sv)), sl: sum(PR.rows.map((r) => r.sl)) };
+    const nowG = new Map(P.rows.map((r) => [r.u.toLowerCase(), r.gmv]));
+    const pTop = prev ? PR.rows.filter((r) => r.gmv > 0).sort((x, y) => y.gmv - x.gmv).slice(0, 10) : [];
+    const stopped = pTop.filter((r) => !nowG.get(r.u.toLowerCase())).map((r) => ({ u: r.u, gmvSebelumnya: Math.round(r.gmv) }));
+    const oldG = prev ? new Map(PR.rows.map((r) => [r.u.toLowerCase(), r.gmv])) : null;
+    const fresh = prev ? P.rows.filter((r) => r.gmv > 0 && !oldG.get(r.u.toLowerCase())).sort((x, y) => y.gmv - x.gmv) : [];
+    return {
+      mo, w: 0, weekly: false, custom: true, unit: 'Periode', jenis: '', ws: [], P, nl, brand: B().name, accent: B().accent, logo: B().logo,
+      range: R, periode: longRange(R.a, R.b), cut: longDay(R.b), dim: R.days, lastDay: R.days, pace: null, complete: true,
+      gmv, ch, tG, tSv, tLs, sv, ls, acq: null, kpi, weeks, proj: null, perVid: sv ? ch.sv / sv : null, perLive: ls ? ch.ls / ls : null,
+      vids, topV: vids ? vids.slice(0, 5) : [], vidGmv: vids ? sum(vids.map((v) => v[3])) : null,
+      prods, prodNote, topP, prodTot: prods ? sum(prods.map((p) => p[1])) : 0, prodQty: prods ? sum(prods.map((p) => p[2])) : 0,
+      topC, top5: gmv ? sum(topC.slice(0, 5).map((r) => r.gmv)) / gmv : null, top10: gmv ? sum(topC.map((r) => r.gmv)) / gmv : null,
+      kre: { roster: P.rows.length, acq: null, posting: P.posting, berGmv: P.berGmv }, rosterNote: `roster bulan ${R.P.ms.map((m) => m.label).join(' + ')}`,
+      prev, perHari: R.days ? gmv / R.days : null, curDays: R.days, stopped, pTopN: pTop.length, freshN: fresh.length,
+      fresh: fresh.slice(0, 5).map((r) => ({ u: r.u, gmv: Math.round(r.gmv) })), prevWhy: PR ? '' : R.whyNot,
+    };
+  }
+
   // ringkasan angka yang dikirim ke AI (tanpa data mentah sheet)
   function rptFacts(M) {
     const r = (x) => (x == null || !isFinite(x) ? null : Math.round(x)), p = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 1000) / 10);
     return {
-      meta: { brand: M.brand, jenis: M.weekly ? 'mingguan' : 'bulanan', periode: M.periode, cutOff: M.cut, hariBerjalan: M.lastDay,
+      meta: { brand: M.brand, jenis: M.custom ? 'periode tanggal pilihan' : M.weekly ? 'mingguan' : 'bulanan', periode: M.periode, cutOff: M.cut, hariBerjalan: M.lastDay,
         hariSebulan: M.dim, pacePersen: p(M.pace), periodeSelesai: M.complete, tanpaLive: M.nl },
       kpi: M.kpi.map((k) => ({ metrik: k.m, target: r(k.t), capaian: r(k.a), persen: p(k.r), status: k.st })),
       gmv: { total: r(M.gmv), target: r(M.tG), proyeksiAkhirBulan: r(M.proj),
@@ -2810,7 +2863,7 @@
     const chs = [['Live Streaming', M.ch.ls], ['Short Video', M.ch.sv], ['Sharelink', M.ch.sl]].filter((c) => !(M.nl && c[0] === 'Live Streaming'));
     const topCh = [...chs].sort((x, y) => y[1] - x[1])[0];
     const share = (v) => (M.gmv ? v / M.gmv : null);
-    const per = M.weekly ? 'minggu ini' : 'bulan ini';
+    const per = `${M.unit.toLowerCase()} ini`;
     const out = {};
     out.risiko = bad.length ? `Capaian ${shortName(bad[0].m)} baru ${pc1(bad[0].r)} dari target ${per}.` : 'Belum ada KPI yang tertinggal dari target.';
     out.aksi = bad.length ? `Kejar target ${shortName(bad[0].m)}` : 'Pertahankan performa';
@@ -2835,8 +2888,8 @@
       M.stopped.length ? `Mengaktifkan kembali ${M.stopped.length} kreator andalan ${M.prev.label} yang belum menghasilkan GMV.` : ''].filter(Boolean).slice(0, 3);
     if (!out.perbaiki.length) out.perbaiki = ['Menjaga konsistensi posting kreator.'];
     out.rencana = [...bad.slice(0, 2).map((k) => ({ inisiatif: `Peningkatan ${shortName(k.m)}`, tujuan: `Mengejar target yang baru ${pc1(k.r)}`,
-      target: 'Mencapai target', pic: 'Tim WEI', timeline: M.weekly ? 'Minggu depan' : 'Sisa bulan ini' })),
-      M.stopped.length ? { inisiatif: `Reaktivasi kreator andalan ${M.prev.label}`, tujuan: 'Mengembalikan kontribusi kreator lama', target: `Mengaktifkan kembali ${M.stopped.length} kreator`, pic: 'Tim WEI', timeline: M.weekly ? 'Minggu depan' : 'Sisa bulan ini' } : null]
+      target: 'Mencapai target', pic: 'Tim WEI', timeline: M.custom ? 'Periode berikutnya' : M.weekly ? 'Minggu depan' : 'Sisa bulan ini' })),
+      M.stopped.length ? { inisiatif: `Reaktivasi kreator andalan ${M.prev.label}`, tujuan: 'Mengembalikan kontribusi kreator lama', target: `Mengaktifkan kembali ${M.stopped.length} kreator`, pic: 'Tim WEI', timeline: M.custom ? 'Periode berikutnya' : M.weekly ? 'Minggu depan' : 'Sisa bulan ini' } : null]
       .filter(Boolean);
     if (!out.rencana.length) out.rencana = [{ inisiatif: 'Pertahankan performa', tujuan: 'Menjaga capaian di atas target', target: 'On track semua KPI', pic: 'Tim WEI', timeline: M.weekly ? 'Minggu depan' : 'Bulan depan' }];
     return out;
@@ -2844,7 +2897,7 @@
 
   // teks per bagian: hasil edit > AI > otomatis
   function rptText(M) {
-    const k = rptKey(M.mo, M.w), ed = RPT_ED[k] || {}, ai = RPT_AI[k] && RPT_AI[k].text, auto = rptAuto(M);
+    const k = rptKey(M.mo, M.w, M.range), ed = RPT_ED[k] || {}, ai = RPT_AI[k] && RPT_AI[k].text, auto = rptAuto(M);
     const T = (path) => { if (ed[path] != null) return ed[path]; const v = ai && pathGet(ai, path); return v != null && v !== '' ? v : pathGet(auto, path); };
     T.list = (key) => ((ai && Array.isArray(ai[key]) && ai[key].length) ? ai[key] : auto[key]).map((_, j) => T(`${key}.${j}`));
     T.plan = () => ((ai && Array.isArray(ai.rencana) && ai.rencana.length) ? ai.rencana : auto.rencana)
@@ -2857,9 +2910,9 @@
     const tbl = (head, rows, foot, nums) => `<div class="tw"><table><thead><tr>${head.map((h, j) => `<th${nums.includes(j) ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((r) => `<tr>${r.map((c, j) => `<td${nums.includes(j) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody>
       ${foot ? `<tfoot><tr class="tot">${foot.map((c, j) => `<td${nums.includes(j) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr></tfoot>` : ''}</table></div>`;
-    const jenis = M.weekly ? 'Mingguan' : 'Bulanan', sh = (v) => (M.gmv ? pc1(v / M.gmv) : dash);
+    const jenis = M.jenis, sh = (v) => (M.gmv ? pc1(v / M.gmv) : dash);
     const topCh = [['Live Streaming', M.ch.ls], ['Short Video', M.ch.sv], ['Sharelink', M.ch.sl]].filter((c) => !(M.nl && c[0] === 'Live Streaming')).sort((x, y) => y[1] - x[1])[0];
-    const wkCols = M.weeks.map((x) => 'W' + x.n);
+    const wkCols = M.weeks.map((x) => x.lab || 'W' + x.n);
     const sumOn = (k) => sum(M.weeks.filter((x) => x.on && x[k] != null).map((x) => x[k]));
     let s = 1;
     const H2 = (t) => `<h2>${s++}. ${t}</h2>`;
@@ -2867,11 +2920,12 @@
     return `<article class="rpt" style="--rpt:${esc(M.accent)}" id="rpt-doc">
       ${band ? `<img class="rband" src="${band}" alt="">` : ''}
       <div class="rhead"><img src="${esc(M.logo)}" alt="${esc(M.brand)}"><div class="weibox"><img src="logo-wei.png" alt="Warna Emas Indonesia"></div></div>
-      <h1>Laporan Performa ${jenis} ${esc(M.brand)} x WEI</h1>
+      <h1>Laporan Performa ${jenis ? jenis + ' ' : ''}${esc(M.brand)} x WEI</h1>
       <div class="rmeta">${prodImg ? `<figure class="rprod"><img src="${prodImg}" alt="Rangkaian produk ${esc(M.brand)}"><figcaption>Rangkaian produk ${esc(M.brand)}</figcaption></figure>` : ''}
       <table class="meta"><tbody>
         <tr><th>Brand</th><td>${esc(M.brand)}</td></tr><tr><th>Program</th><td>Community Performance (TikTok Shop Affiliate)</td></tr>
         <tr><th>Periode laporan</th><td>${esc(M.periode)}</td></tr><tr><th>Cut off data</th><td>${esc(M.cut)}</td></tr>
+        <tr><th>Pembanding</th><td>${M.prev ? esc(M.prev.label) : esc(M.prevWhy || 'Belum ada pembanding')}</td></tr>
         <tr><th>Disusun oleh</th><td>PT Warna Emas Indonesia (WEI)</td></tr><tr><th>Sumber data</th><td>Spreadsheet ${esc(S.data.sheet || '')}</td></tr></tbody></table></div>
 
       ${H2('Ringkasan Eksekutif')}
@@ -2884,15 +2938,15 @@
         ${ed('risiko', 'li', '<b>Risiko utama:</b> ')}${ed('aksi', 'li', '<b>Aksi prioritas:</b> ')}
       </ul>
 
-      ${H2(`KPI Utama ${M.weekly ? 'Minggu' : 'Bulan'} Ini`)}
+      ${H2(`KPI Utama ${M.unit} Ini`)}
       ${tbl(['Metrik', 'Target', 'Achievement', '% Ach', 'Status'], M.kpi.map((k) => [esc(k.m), n0(k.t), n0(k.a), pc1(k.r), k.st]), null, [1, 2, 3])}
       ${ed('kpi', 'p', '<b>Catatan:</b> ')}
 
       ${H2('Performa GMV')}
-      <h3>${s - 1}.1 GMV per Minggu</h3>
-      ${tbl(['Minggu', 'Tanggal', 'Target GMV (Rp)', 'Achievement (Rp)', '% Ach'],
-        M.weeks.map((x) => ['W' + x.n, `${x.from} s.d. ${x.to}`, n0(x.t), n0(x.g), x.g != null && x.t ? pc1(x.g / x.t) : dash]),
-        M.weekly ? null : ['Total', `1 s.d. ${M.dim}`, n0(M.tG), n0(M.gmv), M.tG ? pc1(M.gmv / M.tG) : dash], [2, 3, 4])}
+      <h3>${s - 1}.1 GMV per ${M.custom ? 'Blok 7 Hari' : 'Minggu'}</h3>
+      ${tbl([M.custom ? 'Blok' : 'Minggu', 'Tanggal', 'Target GMV (Rp)', 'Achievement (Rp)', '% Ach'],
+        M.weeks.map((x) => [x.lab || 'W' + x.n, x.range || `${x.from} s.d. ${x.to}`, n0(x.t), n0(x.g), x.g != null && x.t ? pc1(x.g / x.t) : dash]),
+        M.weekly ? null : ['Total', M.custom ? esc(M.periode) : `1 s.d. ${M.dim}`, n0(M.tG), n0(M.gmv), M.tG ? pc1(M.gmv / M.tG) : dash], [2, 3, 4])}
       ${M.proj ? `<p><b>Proyeksi akhir bulan:</b> ${rpFull(M.proj)}${M.tG ? ` (${pc1(M.proj / M.tG)} dari target)` : ''}, dari laju ${n0(M.lastDay)} hari pertama.</p>` : ''}
       ${ed('gmv', 'p', '<b>Analisis:</b> ')}
       <h3>${s - 1}.2 GMV per Channel</h3>
@@ -2902,8 +2956,8 @@
       ${ed('channel', 'p', '<b>Analisis:</b> ')}
 
       ${H2('Performa Konten')}
-      ${tbl(M.nl ? ['Minggu', 'Target SV', 'Ach SV', '% Ach SV'] : ['Minggu', 'Target LS', 'Ach LS', '% Ach LS', 'Target SV', 'Ach SV', '% Ach SV'],
-        M.weeks.map((x) => [`W${x.n}`, ...(M.nl ? [] : [n0(x.tLs), n0(x.live), x.live != null && x.tLs ? pc1(x.live / x.tLs) : dash]), n0(x.tSv), n0(x.vid), x.vid != null && x.tSv ? pc1(x.vid / x.tSv) : dash]),
+      ${tbl(M.nl ? [M.custom ? 'Blok' : 'Minggu', 'Target SV', 'Ach SV', '% Ach SV'] : [M.custom ? 'Blok' : 'Minggu', 'Target LS', 'Ach LS', '% Ach LS', 'Target SV', 'Ach SV', '% Ach SV'],
+        M.weeks.map((x) => [x.lab || `W${x.n}`, ...(M.nl ? [] : [n0(x.tLs), n0(x.live), x.live != null && x.tLs ? pc1(x.live / x.tLs) : dash]), n0(x.tSv), n0(x.vid), x.vid != null && x.tSv ? pc1(x.vid / x.tSv) : dash]),
         M.weekly ? null : ['Total', ...(M.nl ? [] : [n0(M.tLs), n0(M.ls), M.ls != null && M.tLs ? pc1(M.ls / M.tLs) : dash]), n0(M.tSv), n0(M.sv), M.sv != null && M.tSv ? pc1(M.sv / M.tSv) : dash],
         M.nl ? [1, 2, 3] : [1, 2, 3, 4, 5, 6])}
       <p><b>Total konten terpublikasi:</b> ${n0((M.sv || 0) + (M.ls || 0))} konten${M.nl ? '' : ` (${n0(M.ls)} LS + ${n0(M.sv)} SV)`}${M.perVid ? ` · GMV per video ${rp(M.perVid)}` : ''}${M.perLive ? ` · GMV per sesi live ${rp(M.perLive)}` : ''}.</p>
@@ -2927,7 +2981,7 @@
       ${H2('Performa Kreator')}
       <h3>${s - 1}.1 Ringkasan Kreator</h3>
       ${tbl(['Metrik', 'Jumlah', 'Catatan'], [
-        ['Kreator terdaftar di roster', n0(M.kre.roster), esc(M.mo.label)],
+        ['Kreator terdaftar di roster', n0(M.kre.roster), esc(M.rosterNote || M.mo.label)],
         !M.weekly && M.kre.acq != null && ['Kreator diakuisisi', n0(M.kre.acq), M.mo.target.creator ? `Target ${n0(M.mo.target.creator)} (${pc1(M.kre.acq / M.mo.target.creator)})` : dash],
         ['Kreator aktif posting konten', n0(M.kre.posting), 'Mengunggah video atau live di periode ini'],
         ['Kreator yang menghasilkan GMV', n0(M.kre.berGmv), M.kre.roster ? `${pc1(M.kre.berGmv / M.kre.roster)} dari kreator terdaftar` : dash],
@@ -2952,14 +3006,23 @@
         ['% Ach', 'Achievement dibagi target, dikali 100%'], ['Pace', 'Porsi hari yang sudah berjalan dalam bulan (hari data terakhir / jumlah hari)'],
         ['W1 sampai W5', 'Pembagian minggu dalam satu bulan sesuai kalender kerja tim']], null, [])}
       <p class="foot">Dibuat otomatis dari dashboard pada ${esc(new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }))}.
-        ${RPT_AI[rptKey(M.mo, M.w)] ? 'Teks analisis dibantu AI (Gemma) dan sudah dapat diedit tim.' : 'Teks analisis dibuat otomatis dari angka dashboard.'}</p>
+        ${RPT_AI[rptKey(M.mo, M.w, M.range)] ? 'Teks analisis dibantu AI (Gemma) dan sudah dapat diedit tim.' : 'Teks analisis dibuat otomatis dari angka dashboard.'}</p>
     </article>`;
   }
 
-  function pageReport(mo, i, w) {
+  function pageReport(mo, i, w, sp) {
+    const R = isCustom(sp) ? creatorRange(mo, w, sp) : null;
+    if (R && R.P) {
+      const M = reportModelRange(mo, i, w, R);
+      return rptPage(mo, M, rptKey(mo, w, R), `Report tanggal ${rangeText(R.a, R.b)}${R.hasPR ? ` vs ${rangeText(R.pa, R.pb)}` : ' (tanpa pembanding)'}: ubah di kotak Tanggal dan Pembanding di atas.`);
+    }
     if (!mo._last) return warningBanner(mo) + `<div class="state"><h2>Belum ada data untuk ${esc(mo.label)}</h2><p class="muted">Report bisa dibuat setelah tab Creator Performance bulan ini berisi GMV atau konten.</p></div>`;
     if (w && !mo._wk.some((x) => x.n === w && weeksOf(mo, 0).includes(x.n))) return warningBanner(mo) + emptyWeek(mo, w);
-    const M = reportModel(mo, i, w), T = rptText(M), k = rptKey(mo, w);
+    const M = reportModel(mo, i, w);
+    return rptPage(mo, M, rptKey(mo, w), `${w ? `Report mingguan W${w}` : 'Report bulanan'}: pilih <b>Semua</b>, satu minggu, atau isi kotak <b>Tanggal</b> dan <b>Pembanding</b> di atas.`);
+  }
+  function rptPage(mo, M, k, note) {
+    const T = rptText(M);
     S.rpt = { M, T, k };
     const ai = RPT_AI[k], busy = RPT_BUSY[k], edited = Object.keys(RPT_ED[k] || {}).length;
     return `${warningBanner(mo)}
@@ -2968,7 +3031,7 @@
         <button type="button" class="rpt-btn" data-action="rpt-pdf">Unduh PDF</button>
         <button type="button" class="rpt-btn" data-action="rpt-ppt">Unduh PPT</button>
         ${edited ? '<button type="button" class="rpt-btn" data-action="rpt-reset">Kembalikan teks</button>' : ''}
-        <span class="note">${w ? `Report mingguan W${w}` : 'Report bulanan'}: pilih <b>Semua</b> atau satu minggu di filter atas. Teks berlatar kuning bisa diedit sebelum diunduh.</span>
+        <span class="note">${note} Teks berlatar kuning bisa diedit sebelum diunduh.</span>
       </div>
       <p class="rpt-msg" id="rpt-msg" role="status">${esc(S.rptMsg && S.rptMsg.k === k ? S.rptMsg.t : ai ? `Analisis dari AI (${ai.model}). Cek ulang sebelum dikirim ke klien.` : 'Teks analisis saat ini dibuat otomatis dari angka. Klik "Buat analisis AI" untuk versi AI.')}</p>
       ${rptDocHTML(M, T)}`;
@@ -2998,7 +3061,7 @@
   function rptPrint() {
     if (!S.rpt) return;
     const t = document.title, M = S.rpt.M;
-    document.title = `Laporan ${M.weekly ? 'Mingguan' : 'Bulanan'} ${M.brand} x WEI - ${M.periode}`;
+    document.title = `Laporan ${M.jenis ? M.jenis + ' ' : ''}${M.brand} x WEI - ${M.periode}`;
     const back = () => { document.title = t; window.removeEventListener('afterprint', back); };
     window.addEventListener('afterprint', back);
     window.print();
@@ -3054,7 +3117,7 @@
       const pptx = new PptxGenJS();
       pptx.layout = 'LAYOUT_WIDE';  // 13,33 x 7,5 inci
       const A = M.accent.replace('#', '').toUpperCase(), TINT = hexMix(A, 0.92), TINT2 = hexMix(A, 0.85), LINE = hexMix(A, 0.7), INK = '1A1A1A', GREY = '6B6B6B';
-      const F = 'Arial', jenis = M.weekly ? 'Mingguan' : 'Bulanan', foot = `${M.brand} x WEI  |  Laporan Performa ${jenis} ${M.periode}`;
+      const F = 'Arial', jenis = M.jenis, foot = `${M.brand} x WEI  |  Laporan Performa ${jenis ? jenis + ' ' : ''}${M.periode}`;
       const fit = (im, w, h) => { const r = Math.min(w / im.w, h / im.h); return { w: im.w * r, h: im.h * r }; };
       const cover = (sl, im, x, y, w, h) => sl.addImage({ data: im.data, x, y, w, h, sizing: { type: 'cover', w, h } });
       const img = (sl, im, x, y, w, h) => { const d = fit(im, w, h); sl.addImage({ data: im.data, x: x + (w - d.w) / 2, y: y + (h - d.h) / 2, w: d.w, h: d.h }); };
@@ -3111,7 +3174,7 @@
       if (ph['cover-left']) cover(sl, ph['cover-left'], 0, 0, 7, 7.5);
       else sl.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 7, h: 7.5, fill: { color: A }, line: { color: A } });
       card(sl, 0.8, 0.8, 2.6, 1.05); img(sl, logo, 0.95, 0.9, 2.3, 0.85);
-      sl.addText(`Laporan Performa\n${jenis}`, { x: 0.8, y: 2.3, w: 6, h: 2.2, fontFace: F, fontSize: 46, bold: true, italic: true, color: 'FFFFFF', valign: 'top' });
+      sl.addText(`Laporan Performa\n${jenis || 'Periode Pilihan'}`, { x: 0.8, y: 2.3, w: 6, h: 2.2, fontFace: F, fontSize: 46, bold: true, italic: true, color: 'FFFFFF', valign: 'top' });
       sl.addText([{ text: 'Community Performance TikTok Shop', options: { breakLine: true } }, { text: `${M.periode}  |  Cut off ${M.cut}` }],
         { x: 0.8, y: 4.6, w: 6, h: 1, fontFace: F, fontSize: 18, color: 'FFFFFF' });
       img(sl, wei, 0.8, 6.1, 2.4, 0.8);
@@ -3141,7 +3204,7 @@
       if (!M.weekly && M.acq != null) kbox(sl, 0.6 + 3 * (cw + cg), 1.5, cw, 1.5, 'Kreator Diakuisisi', n0(M.acq), M.mo.target.creator ? `Target ${n0(M.mo.target.creator)}` : '');
       else kbox(sl, 0.6 + 3 * (cw + cg), 1.5, cw, 1.5, 'Kreator ber-GMV', n0(M.kre.berGmv), `${n0(M.kre.posting)} aktif posting`);
       const topCh = [['Live Streaming', M.ch.ls], ['Short Video', M.ch.sv], ['Sharelink', M.ch.sl]].filter((c) => !(M.nl && c[0] === 'Live Streaming')).sort((x, y) => y[1] - x[1])[0];
-      tbox(sl, 0.6, 3.3, 12.2, 3.4, `Poin Utama ${M.weekly ? 'Minggu' : 'Bulan'} Ini`, [
+      tbox(sl, 0.6, 3.3, 12.2, 3.4, `Poin Utama ${M.unit} Ini`, [
         `GMV: ${rpFull(M.gmv)}${M.tG ? ` dari target ${rpFull(M.tG)} (${pc1(M.gmv / M.tG)})` : ''}${M.pace != null && M.pace < 1 ? `, pace ${pc1(M.pace)}` : ''}`,
         topCh && M.gmv ? `Channel utama: ${topCh[0]} menyumbang ${rpFull(topCh[1])} (${pc1(topCh[1] / M.gmv)} dari total GMV)` : '',
         M.topP.length ? `Produk terlaris: ${clip(M.topP[0][0], 60)} dengan GMV ${rpFull(M.topP[0][1])} dan ${n0(M.topP[0][2])} item terjual` : '',
@@ -3150,38 +3213,38 @@
       divider('01', 'Performa Bisnis', 'KPI utama dan GMV');
 
       // KPI
-      sl = frame(`KPI Utama ${M.weekly ? 'Minggu' : 'Bulan'} Ini`);
+      sl = frame(`KPI Utama ${M.unit} Ini`);
       table(sl, ['Metrik', 'Target', 'Achievement', '% Ach', 'Status'], M.kpi.map((k) => [k.m, n0(k.t), n0(k.a), pc1(k.r), k.st]), 0.6, 1.5, 12.2, [4, 2, 2.2, 1.6, 2.4]);
       if (M.pace != null) kbox(sl, 0.6, 4.5, 3.6, 2.1, 'Pace Hari Berjalan', pc1(M.pace), `${M.lastDay} dari ${M.dim} hari`);
       tbox(sl, M.pace != null ? 4.4 : 0.6, 4.5, M.pace != null ? 8.4 : 12.2, 2.1, 'Catatan', T('kpi'));
 
       // GMV per minggu
-      sl = frame('GMV per Minggu');
+      sl = frame(M.custom ? 'GMV per Blok 7 Hari' : 'GMV per Minggu');
       card(sl, 0.6, 1.5, 8.2, 5.2);
-      sl.addChart(pptx.ChartType.bar, [{ name: 'Target', labels: M.weeks.map((x) => 'W' + x.n), values: M.weeks.map((x) => Math.round(x.t || 0)) },
-        { name: 'Achievement', labels: M.weeks.map((x) => 'W' + x.n), values: M.weeks.map((x) => Math.round(x.g || 0)) }],
+      sl.addChart(pptx.ChartType.bar, [{ name: 'Target', labels: M.weeks.map((x) => x.lab || 'W' + x.n), values: M.weeks.map((x) => Math.round(x.t || 0)) },
+        { name: 'Achievement', labels: M.weeks.map((x) => x.lab || 'W' + x.n), values: M.weeks.map((x) => Math.round(x.g || 0)) }],
       { x: 0.8, y: 1.65, w: 7.8, h: 4.5, barDir: 'col', barGrouping: 'clustered', chartColors: [TINT2, A], showLegend: true, legendPos: 't', legendFontSize: 12,
         valAxisLabelFormatCode: '#,##0', valAxisLabelFontSize: 10, catAxisLabelFontSize: 12, valGridLine: { color: TINT2, size: 0.5 } });
       sl.addText(`GMV per minggu ${M.periode}, data sampai ${M.cut}.`, { x: 0.8, y: 6.15, w: 7.8, h: 0.4, fontFace: F, fontSize: 11, italic: true, color: GREY });
-      kbox(sl, 9.0, 1.5, 3.8, 1.5, `GMV ${M.weekly ? 'Minggu' : 'Bulan'} Ini`, rp(M.gmv), M.tG ? `${pc1(M.gmv / M.tG)} dari target` : '');
+      kbox(sl, 9.0, 1.5, 3.8, 1.5, `GMV ${M.unit} Ini`, rp(M.gmv), M.tG ? `${pc1(M.gmv / M.tG)} dari target` : '');
       if (M.proj) kbox(sl, 9.0, 3.15, 3.8, 1.5, 'Proyeksi Akhir Bulan', rp(M.proj), M.tG ? `${pc1(M.proj / M.tG)} dari target` : '');
       tbox(sl, 9.0, M.proj ? 4.8 : 3.15, 3.8, M.proj ? 1.9 : 3.55, 'Analisis', T('gmv'));
 
       // GMV per channel
       sl = frame('GMV per Channel');
       const chRows = [['Live Streaming (LS)', 'ls', M.ch.ls], ['Short Video (SV)', 'sv', M.ch.sv], ['Sharelink (SL)', 'sl', M.ch.sl]];
-      table(sl, ['Channel', ...M.weeks.map((x) => 'W' + x.n), 'Total (Rp)', 'Kontribusi'],
+      table(sl, ['Channel', ...M.weeks.map((x) => x.lab || 'W' + x.n), 'Total (Rp)', 'Kontribusi'],
         [...chRows.map(([lab, k, t]) => [lab, ...M.weeks.map((x) => n0(x[k])), n0(t), M.gmv ? pc1(t / M.gmv) : dash]), ['Total', ...M.weeks.map((x) => n0(x.g)), n0(M.gmv), M.gmv ? '100%' : dash]],
         0.6, 1.5, 12.2, [2.8, ...M.weeks.map(() => (12.2 - 2.8 - 1.9 - 1.6) / M.weeks.length), 1.9, 1.6], { boldLast: true });
       chRows.forEach(([lab, , t], j) => kbox(sl, 0.6 + j * 2.95, 4.5, 2.8, 2.1, lab.replace(/ \(.*\)/, ''), M.gmv ? pc1(t / M.gmv) : dash, 'dari total GMV'));
       tbox(sl, 9.45, 4.5, 3.35, 2.1, 'Analisis', T('channel'));
 
-      divider('02', 'Konten, Produk, dan Kreator', `Apa yang mendorong penjualan ${M.weekly ? 'minggu' : 'bulan'} ini`);
+      divider('02', 'Konten, Produk, dan Kreator', `Apa yang mendorong penjualan ${M.unit.toLowerCase()} ini`);
 
       // konten
       sl = frame('Performa Konten');
-      table(sl, M.nl ? ['Minggu', 'Target SV', 'Ach SV', '% Ach SV'] : ['Minggu', 'Target LS', 'Ach LS', '% Ach LS', 'Target SV', 'Ach SV', '% Ach SV'],
-        [...M.weeks.map((x) => [`W${x.n}`, ...(M.nl ? [] : [n0(x.tLs), n0(x.live), x.live != null && x.tLs ? pc1(x.live / x.tLs) : dash]), n0(x.tSv), n0(x.vid), x.vid != null && x.tSv ? pc1(x.vid / x.tSv) : dash]),
+      table(sl, M.nl ? [M.custom ? 'Blok' : 'Minggu', 'Target SV', 'Ach SV', '% Ach SV'] : [M.custom ? 'Blok' : 'Minggu', 'Target LS', 'Ach LS', '% Ach LS', 'Target SV', 'Ach SV', '% Ach SV'],
+        [...M.weeks.map((x) => [x.lab || `W${x.n}`, ...(M.nl ? [] : [n0(x.tLs), n0(x.live), x.live != null && x.tLs ? pc1(x.live / x.tLs) : dash]), n0(x.tSv), n0(x.vid), x.vid != null && x.tSv ? pc1(x.vid / x.tSv) : dash]),
           ...(M.weekly ? [] : [['Total', ...(M.nl ? [] : [n0(M.tLs), n0(M.ls), M.ls != null && M.tLs ? pc1(M.ls / M.tLs) : dash]), n0(M.tSv), n0(M.sv), M.sv != null && M.tSv ? pc1(M.sv / M.tSv) : dash]])],
         0.6, 1.45, 12.2, M.nl ? [3, 3, 3, 3.2] : [1.6, 1.75, 1.75, 1.75, 1.75, 1.75, 1.85], { boldLast: !M.weekly, fs: 12 });
       kbox(sl, 0.6, 4.75, 3.1, 1.9, 'GMV per Konten SV', M.perVid ? rp(M.perVid) : dash, 'GMV SV / jumlah SV');
@@ -3226,10 +3289,10 @@
       sl = frame('Top 10 Kreator berdasarkan GMV');
       if (M.topC.length) table(sl, ['No', 'Kreator', 'GMV LS', 'GMV SV', 'GMV SL', 'Total GMV'], M.topC.map((r, j) => [j + 1, r.u, n0(r.ls), n0(r.sv), n0(r.sl), n0(r.gmv)]),
         0.6, 1.4, 8.6, [0.6, 2.6, 1.35, 1.35, 1.35, 1.35], { fs: 12 });
-      kbox(sl, 9.45, 1.4, 3.35, 1.7, 'Porsi GMV Top 10', pc1(M.top10), `dari total GMV ${M.weekly ? 'minggu' : 'bulan'} ini`);
+      kbox(sl, 9.45, 1.4, 3.35, 1.7, 'Porsi GMV Top 10', pc1(M.top10), `dari total GMV ${M.unit.toLowerCase()} ini`);
       tbox(sl, 9.45, 3.3, 3.35, 3.4, 'Analisis', T('kreator'));
 
-      divider('03', 'Insight dan Rencana', `Evaluasi ${M.weekly ? 'minggu' : 'bulan'} ini dan langkah ke depan`);
+      divider('03', 'Insight dan Rencana', `Evaluasi ${M.unit.toLowerCase()} ini dan langkah ke depan`);
 
       sl = frame('Insight dan Evaluasi');
       tbox(sl, 0.6, 1.5, 6.0, 5.2, 'Yang Berjalan Baik', T.list('baik'), '2E7D4F');
