@@ -2755,6 +2755,9 @@
     if (prev) {
       Object.assign(prev, { gmv: sum(pRows.map((r) => r.gmv)), ls: sum(pRows.map((r) => r.ls)), sv: sum(pRows.map((r) => r.sv)), sl: sum(pRows.map((r) => r.sl)) });
       prev.perHari = prev.gmv / prev.days;
+      Object.assign(prev, { rows: pRows, vid: pRows.every((r) => r.vid != null) ? sum(pRows.map((r) => r.vid)) : null,
+        live: pRows.every((r) => r.live != null) ? sum(pRows.map((r) => r.live)) : null,
+        posting: pRows.filter((r) => r.konten > 0).length, berGmv: pRows.filter((r) => r.gmv > 0).length });
       if (!prev.gmv) prev = null;
     }
     const curDays = weekly ? Math.max(0, Math.min(wk.to, lastDay) - wk.from + 1) : lastDay;
@@ -2814,7 +2817,8 @@
     const topC = P.rows.filter((r) => r.gmv > 0).sort((x, y) => y.gmv - x.gmv || x.u.localeCompare(y.u)).slice(0, 10);
     let prev = null;
     if (PR && PR.gmv) prev = { label: longRange(R.pa, R.pb), days: R.pdays, gmv: PR.gmv, perHari: PR.gmv / R.pdays,
-      ls: sum(PR.rows.map((r) => r.ls)), sv: sum(PR.rows.map((r) => r.sv)), sl: sum(PR.rows.map((r) => r.sl)) };
+      ls: sum(PR.rows.map((r) => r.ls)), sv: sum(PR.rows.map((r) => r.sv)), sl: sum(PR.rows.map((r) => r.sl)),
+      rows: PR.rows, vid: PR.vid, live: PR.live, posting: PR.posting, berGmv: PR.berGmv };
     const nowG = new Map(P.rows.map((r) => [r.u.toLowerCase(), r.gmv]));
     const pTop = prev ? PR.rows.filter((r) => r.gmv > 0).sort((x, y) => y.gmv - x.gmv).slice(0, 10) : [];
     const stopped = pTop.filter((r) => !nowG.get(r.u.toLowerCase())).map((r) => ({ u: r.u, gmvSebelumnya: Math.round(r.gmv) }));
@@ -2846,6 +2850,9 @@
       gmvPerHari: r(M.perHari), hariData: M.curDays,
       pembanding: M.prev ? { periode: M.prev.label, hari: M.prev.days, gmv: r(M.prev.gmv), gmvPerHari: r(M.prev.perHari),
         liveStreaming: r(M.prev.ls), shortVideo: r(M.prev.sv), sharelink: r(M.prev.sl) } : null,
+      perbandingan: (() => { const C = rptCompare(M); return C ? { hariPeriodeIni: C.days, hariPembanding: C.pDays,
+        metrik: C.rows.map((x) => ({ metrik: x.m, periodeIni: r(x.a), pembanding: r(x.b), perubahanPersen: p(x.r) })),
+        kreatorNaik: C.up.map((x) => ({ u: x.u, sekarang: r(x.a), sebelumnya: r(x.b) })), kreatorTurun: C.down.map((x) => ({ u: x.u, sekarang: r(x.a), sebelumnya: r(x.b) })) } : null; })(),
       konten: { video: M.sv, live: M.ls, targetVideo: r(M.tSv), targetLive: r(M.tLs), gmvPerVideo: r(M.perVid), gmvPerLive: r(M.perLive) },
       topVideo: M.topV.map((v) => ({ kreator: v[1], produk: clip(v[4] || '', 60), gmv: r(v[3]), tanggal: v[0] })),
       produk: M.topP.map((x) => ({ nama: clip(x[0], 70), gmv: r(x[1]), qty: r(x[2]) })),
@@ -2853,6 +2860,40 @@
         porsiTop5Persen: p(M.top5), top: M.topC.map((c) => ({ u: c.u, ls: r(c.ls), sv: r(c.sv), sl: r(c.sl), total: r(c.gmv) })),
         jumlahBaruBerGmv: M.freshN, baruBerGmv: M.fresh, top10PeriodeLaluTanpaGmvSekarang: M.stopped },
     };
+  }
+
+  // Perbandingan Performa (user 16 Nov 2026): periode ini vs pembanding, berdampingan. null = pembanding tidak aktif/tidak ada.
+  // Konten & kreator dua sisi dari rincian per creator (sumber sama), bukan angka resmi tab Performance.
+  function rptCompare(M) {
+    const p = M.prev;
+    if (!p) return null;
+    const P = M.P, nl = M.nl, days = M.curDays || M.lastDay || 0;
+    const cv = P.vid, cl = nl ? null : P.live;
+    const rows = [['Total GMV (Rp)', M.gmv, p.gmv, 'rp'], ['GMV per hari (Rp)', days ? M.gmv / days : null, p.perHari, 'rp'],
+      !nl && ['GMV Live Streaming (Rp)', M.ch.ls, p.ls, 'rp'], ['GMV Short Video (Rp)', M.ch.sv, p.sv, 'rp'], ['GMV Sharelink (Rp)', M.ch.sl, p.sl, 'rp'],
+      ['Video SV', cv, p.vid, 'n'], !nl && ['Sesi live', cl, p.live, 'n'],
+      ['GMV per video SV (Rp)', cv ? M.ch.sv / cv : null, p.vid ? p.sv / p.vid : null, 'rp'],
+      !nl && ['GMV per sesi live (Rp)', cl ? M.ch.ls / cl : null, p.live ? p.ls / p.live : null, 'rp'],
+      ['Kreator aktif posting', P.posting, p.posting, 'n'], ['Kreator menghasilkan GMV', P.berGmv, p.berGmv, 'n']]
+      .filter(Boolean).map(([m, a, b, f]) => ({ m, a, b, f, d: a != null && b != null ? a - b : null, r: a != null && b ? (a - b) / b : null }));
+    const old = new Map(p.rows.map((r) => [r.u.toLowerCase(), r])), cur = new Map(P.rows.map((r) => [r.u.toLowerCase(), r]));
+    const mv = [...new Set([...old.keys(), ...cur.keys()])].map((k) => { const c = cur.get(k), o = old.get(k); return { u: (c || o).u, a: c ? c.gmv : 0, b: o ? o.gmv : 0 }; })
+      .filter((x) => x.a !== x.b);
+    const up = mv.filter((x) => x.a > x.b).sort((x, y) => (y.a - y.b) - (x.a - x.b) || x.u.localeCompare(y.u)).slice(0, 5);
+    const down = mv.filter((x) => x.a < x.b).sort((x, y) => (x.a - x.b) - (y.a - y.b) || x.u.localeCompare(y.u)).slice(0, 5);
+    return { rows, up, down, days, pDays: p.days, unequal: days !== p.days };
+  }
+  const cmpFmt = (v, f) => (v == null || !isFinite(v) ? dash : f === 'rp' ? n0(v) : n0(v));
+  const cmpDiff = (d) => (d == null || !isFinite(d) ? dash : (d > 0 ? '+' : d < 0 ? '−' : '') + nf0.format(Math.abs(Math.round(d))));
+  const cmpPct = (x) => (x.r == null ? (x.b === 0 && x.a > 0 ? 'baru' : dash) : `${x.r > 0 ? '▲' : x.r < 0 ? '▼' : ''} ${pc1(Math.abs(x.r))}`);
+  function cmpAuto(M, C) {
+    if (!C) return '';
+    const g = C.rows[0], ph = C.rows[1], ch = C.rows.filter((x) => /^GMV (Live|Short|Share)/.test(x.m) && x.d != null).sort((a, b) => b.d - a.d);
+    const kr = C.rows.find((x) => x.m === 'Kreator menghasilkan GMV');
+    const word = (x) => (x.r == null ? 'berubah' : x.r >= 0 ? `naik ${pc1(x.r)}` : `turun ${pc1(-x.r)}`);
+    return [`Dibanding ${M.prev.label}, total GMV ${word(g)} (${rp(g.a)} vs ${rp(g.b)})${C.unequal ? `; per hari ${word(ph)} (${rp(ph.a)} vs ${rp(ph.b)}) karena jumlah harinya berbeda (${C.days} vs ${C.pDays} hari)` : ''}.`,
+      ch.length ? `Kenaikan terbesar dari ${ch[0].m.replace('GMV ', '').replace(' (Rp)', '')} (${ch[0].d >= 0 ? '+' : '−'}${rp(Math.abs(ch[0].d))}).` : '',
+      kr && kr.b != null ? `Kreator yang menghasilkan GMV ${kr.a} vs ${kr.b}.` : ''].filter(Boolean).join(' ');
   }
 
   // teks otomatis (tanpa AI): dipakai sampai/kalau analisis AI tidak tersedia
@@ -2865,6 +2906,7 @@
     const share = (v) => (M.gmv ? v / M.gmv : null);
     const per = `${M.unit.toLowerCase()} ini`;
     const out = {};
+    out.pembanding = cmpAuto(M, rptCompare(M)) || 'Belum ada pembanding untuk periode ini.';
     out.risiko = bad.length ? `Capaian ${shortName(bad[0].m)} baru ${pc1(bad[0].r)} dari target ${per}.` : 'Belum ada KPI yang tertinggal dari target.';
     out.aksi = bad.length ? `Kejar target ${shortName(bad[0].m)}` : 'Pertahankan performa';
     out.kpi = [good.length ? `Capaian ${good.map((k) => shortName(k.m)).join(' dan ')} sudah on track` : '',
@@ -2941,6 +2983,15 @@
       ${H2(`KPI Utama ${M.unit} Ini`)}
       ${tbl(['Metrik', 'Target', 'Achievement', '% Ach', 'Status'], M.kpi.map((k) => [esc(k.m), n0(k.t), n0(k.a), pc1(k.r), k.st]), null, [1, 2, 3])}
       ${ed('kpi', 'p', '<b>Catatan:</b> ')}
+      ${(() => { const C = rptCompare(M); if (!C) return ''; const mvT = (list, lab) => (list.length
+          ? tbl(['No', 'Kreator', 'GMV periode ini (Rp)', 'GMV pembanding (Rp)', 'Selisih (Rp)'], list.map((x, j) => [j + 1, esc(x.u), n0(x.a), n0(x.b), cmpDiff(x.a - x.b)]), null, [2, 3, 4])
+          : `<p class="muted">Tidak ada kreator dengan ${lab}.</p>`);
+        return `${H2('Perbandingan Performa')}
+      <p>Periode ini <b>${esc(M.periode)}</b> (${C.days} hari) dibandingkan dengan <b>${esc(M.prev.label)}</b> (${C.pDays} hari).${C.unequal ? ' Jumlah hari berbeda, jadi perhatikan juga GMV per hari.' : ''}</p>
+      ${tbl(['Metrik', 'Periode ini', 'Pembanding', 'Selisih', 'Perubahan'], C.rows.map((x) => [esc(x.m), cmpFmt(x.a, x.f), cmpFmt(x.b, x.f), cmpDiff(x.d), cmpPct(x)]), null, [1, 2, 3, 4])}
+      <h3>${s - 1}.1 Kreator dengan Kenaikan GMV Terbesar</h3>${mvT(C.up, 'kenaikan GMV')}
+      <h3>${s - 1}.2 Kreator dengan Penurunan GMV Terbesar</h3>${mvT(C.down, 'penurunan GMV')}
+      ${ed('pembanding', 'p', '<b>Analisis:</b> ')}`; })()}
 
       ${H2('Performa GMV')}
       <h3>${s - 1}.1 GMV per ${M.custom ? 'Blok 7 Hari' : 'Minggu'}</h3>
@@ -3217,6 +3268,25 @@
       table(sl, ['Metrik', 'Target', 'Achievement', '% Ach', 'Status'], M.kpi.map((k) => [k.m, n0(k.t), n0(k.a), pc1(k.r), k.st]), 0.6, 1.5, 12.2, [4, 2, 2.2, 1.6, 2.4]);
       if (M.pace != null) kbox(sl, 0.6, 4.5, 3.6, 2.1, 'Pace Hari Berjalan', pc1(M.pace), `${M.lastDay} dari ${M.dim} hari`);
       tbox(sl, M.pace != null ? 4.4 : 0.6, 4.5, M.pace != null ? 8.4 : 12.2, 2.1, 'Catatan', T('kpi'));
+
+      // perbandingan performa (hanya kalau pembanding aktif)
+      const C = rptCompare(M);
+      if (C) {
+        sl = frame('Perbandingan Performa');
+        sl.addText(`${M.periode} (${C.days} hari)  vs  ${M.prev.label} (${C.pDays} hari)`, { x: 0.6, y: 1.3, w: 12.2, h: 0.4, fontFace: F, fontSize: 14, bold: true, color: INK });
+        table(sl, ['Metrik', 'Periode ini', 'Pembanding', 'Perubahan'], C.rows.map((x) => [x.m, cmpFmt(x.a, x.f), cmpFmt(x.b, x.f), cmpPct(x)]), 0.6, 1.8, 8.3, [3.5, 1.7, 1.7, 1.4], { fs: 11 });
+        const g = C.rows[1];
+        kbox(sl, 9.15, 1.8, 3.65, 1.6, 'GMV per Hari', g.r == null ? dash : `${g.r >= 0 ? '+' : '−'}${pc1(Math.abs(g.r))}`, `${rp(g.a)} vs ${rp(g.b)}`);
+        tbox(sl, 9.15, 3.55, 3.65, 3.15, 'Analisis', T('pembanding'));
+        sl = frame('Kreator Naik & Turun');
+        const mvTab = (list, x, title, color) => {
+          sl.addText(title, { x, y: 1.35, w: 6, h: 0.45, fontFace: F, fontSize: 16, bold: true, italic: true, color });
+          if (list.length) table(sl, ['Kreator', 'Periode ini', 'Pembanding', 'Selisih'], list.map((m) => [m.u, n0(m.a), n0(m.b), cmpDiff(m.a - m.b)]), x, 1.85, 5.95, [2.15, 1.3, 1.3, 1.2], { fs: 12 });
+          else sl.addText('Tidak ada.', { x, y: 1.9, w: 5.9, h: 0.4, fontFace: F, fontSize: 13, color: GREY });
+        };
+        mvTab(C.up, 0.6, 'Kenaikan GMV Terbesar', '2E7D4F');
+        mvTab(C.down, 6.85, 'Penurunan GMV Terbesar', A);
+      }
 
       // GMV per minggu
       sl = frame(M.custom ? 'GMV per Blok 7 Hari' : 'GMV per Minggu');

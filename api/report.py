@@ -28,7 +28,7 @@ API = 'https://generativelanguage.googleapis.com/v1beta/models/{}:generateConten
 
 # kunci yang diisi AI -> jenis: 's' teks, 'l' daftar teks, 'r' daftar rencana
 FIELDS = {
-    'risiko': 's', 'aksi': 's', 'kpi': 's', 'gmv': 's', 'channel': 's', 'konten': 's', 'video': 's',
+    'risiko': 's', 'aksi': 's', 'kpi': 's', 'pembanding': 's', 'gmv': 's', 'channel': 's', 'konten': 's', 'video': 's',
     'produk': 's', 'kreator': 's', 'baik': 'l', 'perbaiki': 'l', 'rencana': 'r',
 }
 PLAN_KEYS = ('inisiatif', 'tujuan', 'target', 'pic', 'timeline')
@@ -48,6 +48,7 @@ BENTUK JSON:
 {{"risiko": "risiko utama periode ini (1 kalimat)",
  "aksi": "aksi prioritas (maks 8 kata)",
  "kpi": "catatan untuk tabel KPI",
+ "pembanding": "analisis perbandingan periode ini vs pembanding (pakai DATA.perbandingan; kalau null tulis bahwa belum ada pembanding)",
  "gmv": "analisis GMV per minggu, termasuk pace/proyeksi bila ada",
  "channel": "analisis kontribusi channel LS/SV/SL",
  "konten": "analisis capaian konten video & live, GMV per konten",
