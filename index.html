@@ -533,6 +533,50 @@
   .nb .nb-more{margin-top:12px}
   @media (max-width: 900px){ .nb-podium{grid-template-columns:minmax(0,1fr)} .nb-sum{text-align:left}
     .nb-list li{grid-template-columns:24px minmax(0,1fr) auto} .nb-list .mt,.nb-list .nb-bar{display:none} }
+
+  /* ---------- Report (A4, gaya "Laporan Performa Bulanan ... x WEI") ---------- */
+  .rpt-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px}
+  .rpt-bar .note{color:var(--muted);font-size:13px;flex:1;min-width:220px}
+  .rpt-btn{border:1px solid var(--ink);background:var(--panel);color:var(--ink);border-radius:6px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+  .rpt-btn.pri{background:var(--ink);color:var(--panel)}
+  .rpt-btn[disabled]{opacity:.55;cursor:progress}
+  .rpt-msg{font-size:13px;margin:0 0 14px;color:var(--ink2)}
+  .rpt{--rpt:#d0342c;max-width:210mm;margin:0 auto 40px;background:#fff;color:#1a1a1a;box-shadow:0 1px 4px rgba(0,0,0,.15);padding:16mm 15mm;
+    font-family:Inter,"Helvetica Neue",Arial,sans-serif;font-size:13px;line-height:1.5}
+  .rpt .rhead{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:26px}
+  .rpt .rhead>img{height:50px;max-width:40%;object-fit:contain;margin-left:4%}
+  .rpt .weibox{flex:0 0 46%;background:#141414;border-left:4px solid #f5c400;border-radius:0 6px 6px 0;padding:16px 28px}
+  .rpt .weibox img{height:40px;display:block}
+  .rpt h1{font-size:27px;margin:0;padding-bottom:10px;border-bottom:3px solid var(--rpt);color:#1a1a1a}
+  .rpt h2{color:var(--rpt);font-size:20px;margin:28px 0 10px}
+  .rpt h3{font-size:14.5px;margin:18px 0 8px;color:#1a1a1a}
+  .rpt p{margin:8px 0} .rpt ul{padding-left:20px;margin:8px 0} .rpt li{margin:3px 0}
+  .rpt table{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0 10px;color:#1a1a1a}
+  .rpt table.meta{width:auto;margin:14px 0 4px} .rpt .meta th,.rpt .meta td{background:none;border:0;padding:3px 8px;font-size:13px;text-align:left;font-weight:400}
+  .rpt .meta th{width:190px;color:#555} .rpt table.meta tbody tr td{background:none}
+  .rpt thead th{background:#141414;color:#fff;font-size:12px;font-weight:700;border-bottom:3px solid #f5c400;padding:7px 8px;text-align:left}
+  .rpt td{padding:6px 8px;border-bottom:1px solid #e6e6e6;vertical-align:top}
+  .rpt tbody tr:nth-child(even) td{background:#faf6f5}
+  .rpt .n{text-align:right;font-variant-numeric:tabular-nums}
+  .rpt tr.tot td{font-weight:700}
+  .rpt a{color:#1a1a1a}
+  .rpt .muted{color:#777}
+  .rpt .foot{color:#888;font-size:11px;margin-top:24px}
+  .rpt .tw{overflow-x:auto}
+  .rpt .ed{outline:1px dashed #d9a800;outline-offset:2px;background:#fffbe6;border-radius:2px;min-width:2em;display:inline}
+  .rpt .ed:focus{outline:2px solid #d9a800}
+  .rpt .ed:empty::before{content:attr(data-ph);color:#9a9a9a}
+  @media (max-width:820px){ .rpt{padding:20px 14px;box-shadow:none} .rpt .rhead>img{height:34px;margin-left:0} .rpt .weibox{padding:10px 14px} .rpt .weibox img{height:28px} .rpt .meta th{width:auto} }
+  @media print{
+    @page{size:A4;margin:14mm}
+    body.is-report{background:#fff}
+    body.is-report .side,body.is-report .topbar,body.is-report .backdrop,body.is-report .top,body.is-report .rpt-bar,body.is-report .rpt-msg,body.is-report .banner{display:none!important}
+    body.is-report .shell,body.is-report main,body.is-report .page{display:block!important;padding:0!important;margin:0!important;background:#fff}
+    body.is-report .rpt{box-shadow:none;margin:0;padding:0;max-width:none}
+    .rpt tr{break-inside:avoid} .rpt h2,.rpt h3{break-after:avoid}
+    .rpt .ed{outline:none;background:none}
+    .rpt *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
 </style>
 </head>
 <body>
@@ -608,6 +652,7 @@
     creator: 'Creator',
     produk: 'Produk',
     konten: 'Konten',
+    report: 'Report',
   };
   const ROUTES = { ...PAGES, rincian: 'Rincian target' };  // rincian tidak tampil di sidebar
   const PER_PAGE = 25;
@@ -2634,10 +2679,541 @@
     return [html, charts];
   }
 
+  // ---------- Report bulanan / mingguan (user 16 Nov 2026) ----------
+  // Contoh: "Laporan Performa Bulanan Blood x WEI" (PDF A4) + versi PPT bergaya brand. Angka dihitung di sini dari data
+  // dashboard yang sama (bukan oleh AI); AI (Gemma, /api/report) hanya menulis teks analisis, yang bisa diedit sebelum diunduh.
+  const RPT_AI = {};  // `${brand}|${bulan}|${minggu}` -> { text, model }
+  const RPT_ED = {};  // kunci sama -> { path: teks hasil edit }
+  const RPT_BUSY = {};  // kunci sama -> true selama AI berjalan
+  const rptKey = (mo, w) => `${S.brand}|${mo.key}|${w || 0}`;
+  const dash = '—';
+  const pc1 = (x) => (x == null || !isFinite(x) ? dash : nf1.format(x * 100) + '%');
+  const n0 = (v) => (v == null ? dash : nf0.format(Math.round(v)));
+  const pathGet = (o, path) => path.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
+  const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s || '');
+
+  function reportModel(mo, i, w) {
+    const weekly = !!w, ws = weeksOf(mo, w), P = periodSummary(mo, w), nl = noLive();
+    const bln = mo.label.split(' ')[0], wk = w ? weekByN(mo, w) : null;
+    const lastWk = mo._last ? weekByN(mo, mo._last) : null;
+    const lastDay = mo._complete ? mo._dim : Math.min(mo._dim, mo._dLast || (lastWk ? lastWk.to : 0));
+    const pace = weekly ? null : mo._complete ? 1 : lastDay / mo._dim;
+    const ch = { ls: sum(P.rows.map((r) => r.ls)), sv: sum(P.rows.map((r) => r.sv)), sl: sum(P.rows.map((r) => r.sl)) };
+    const gmv = P.gmv;
+    const tC = (kind, ns) => contentTarget(mo, kind, ns, dayFrac(mo, ns));
+    const tG = weekly ? weekTarget(mo, w) : mo.target.gmv;
+    const tSv = weekly ? tC('sv', [w]) : mo.target.sv, tLs = nl ? null : weekly ? tC('live', [w]) : mo.target.ls;
+    const sv = weekly ? P.vid : mo._sv, ls = nl ? null : weekly ? P.live : mo._ls;
+    const acq = mo.official.acquire ?? null;
+    const expect = weekly ? 1 : pace || 1;
+    const status = (a, t) => { if (a == null || !t) return dash; const r = a / t / expect; return r >= 1 ? 'On track' : r >= 0.6 ? 'Perlu perhatian' : 'Kritis'; };
+    const kpi = [!weekly && mo.target.creator && ['Kreator diakuisisi', mo.target.creator, acq],
+      ['Konten Short Video (SV)', tSv, sv], !nl && ['Konten Live Streaming (LS)', tLs, ls], ['GMV (Rp)', tG, gmv]]
+      .filter(Boolean).map(([m, t, a]) => ({ m, t, a, r: t && a != null ? a / t : null, st: status(a, t) }));
+    const weeks = (weekly ? mo._wk.filter((x) => x.n === w) : mo._wk).map((x) => {
+      const on = ws.includes(x.n) && x.from <= Math.max(lastDay, 1);  // minggu yang belum dimulai: —, bukan 0
+      return { n: x.n, from: x.from, to: x.to, t: weekTarget(mo, x.n), on, g: on ? x.total : null, ls: on ? x.ls : null, sv: on ? x.sv : null, sl: on ? x.sl : null,
+        tSv: tC('sv', [x.n]), tLs: nl ? null : tC('live', [x.n]), vid: on ? x.vid : null, live: on ? x.live : null };
+    });
+    const [a, z] = monthSpan(mo, w), vs = S.data.videos;
+    const vids = vs ? vs.filter((v) => v[0] >= a && v[0] <= z).sort((x, y) => y[3] - x[3] || x[1].localeCompare(y[1])) : null;
+    let prods = null, prodNote = '';
+    if (!weekly) prods = mo.products.map((p) => [p[1], p[3], p[4]]);
+    else if (mo._pWeeks.some((x) => x.n === w)) prods = weekProducts(mo, w).map((p) => [p[1], p[3], p[4]]);
+    else prodNote = `Data produk ${mo.label} hanya tersedia per bulan, jadi tidak ditampilkan per minggu.`;
+    if (prods) {  // varian dengan nama produk sama (ID berbeda) digabung jadi satu baris
+      const by = new Map();
+      for (const [nm, g, q] of prods) { const k = String(nm).trim(); const o = by.get(k) || [k, 0, 0]; o[1] += g; o[2] += q; by.set(k, o); }
+      prods = [...by.values()];
+    }
+    const topP = prods ? [...prods].filter((p) => p[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 10) : [];
+    const topC = P.rows.filter((r) => r.gmv > 0).sort((x, y) => y.gmv - x.gmv || x.u.localeCompare(y.u)).slice(0, 10);
+    // pembanding = periode sebelumnya (bulan lalu / minggu sebelumnya), dibandingkan per hari karena panjangnya bisa beda
+    let prev = null, pRows = null;
+    const pm = prevMonth(i);
+    if (!weekly && pm && !pm._broken) {
+      const pws = weeksOf(pm, 0), pk = pws.length ? weekByN(pm, pws[pws.length - 1]) : null;
+      const pDays = pm._complete ? pm._dim : Math.min(pm._dim, pm._dLast || (pk ? pk.to : 0));
+      if (pws.length && pDays) { pRows = creatorRows(pm, pws); prev = { label: pm.label, days: pDays }; }
+    } else if (weekly) {
+      const pw = w > 1 && weeksOf(mo, 0).includes(w - 1) ? [mo, w - 1] : !weekly || !pm || pm._broken ? null : (() => { const ns = weeksOf(pm, 0); return ns.length ? [pm, ns[ns.length - 1]] : null; })();
+      if (pw && pw[1]) { const x = weekByN(pw[0], pw[1]); pRows = creatorRows(pw[0], [pw[1]]); prev = { label: `W${pw[1]} ${pw[0].label}`, days: x.to - x.from + 1 }; }
+    }
+    if (prev) {
+      Object.assign(prev, { gmv: sum(pRows.map((r) => r.gmv)), ls: sum(pRows.map((r) => r.ls)), sv: sum(pRows.map((r) => r.sv)), sl: sum(pRows.map((r) => r.sl)) });
+      prev.perHari = prev.gmv / prev.days;
+      if (!prev.gmv) prev = null;
+    }
+    const curDays = weekly ? Math.max(0, Math.min(wk.to, lastDay) - wk.from + 1) : lastDay;
+    const perHari = curDays ? gmv / curDays : null;
+    const nowG = new Map(P.rows.map((r) => [r.u.toLowerCase(), r.gmv]));
+    const pTop = pRows && prev ? pRows.filter((r) => r.gmv > 0).sort((x, y) => y.gmv - x.gmv).slice(0, 10) : [];
+    const stopped = pTop.filter((r) => !nowG.get(r.u.toLowerCase())).map((r) => ({ u: r.u, gmvSebelumnya: Math.round(r.gmv) }));
+    const fresh = pRows && prev ? (() => { const old = new Map(pRows.map((r) => [r.u.toLowerCase(), r.gmv])); return P.rows.filter((r) => r.gmv > 0 && !old.get(r.u.toLowerCase())).sort((x, y) => y.gmv - x.gmv); })() : [];
+    return {
+      mo, w, weekly, ws, P, nl, brand: B().name, accent: B().accent, logo: B().logo,
+      periode: weekly ? `W${w} (${wk.from}–${wk.to} ${bln} ${mo.key.slice(0, 4)})` : mo.label,
+      cut: mo._complete || (weekly && wk.to <= lastDay) ? (weekly ? `${wk.to} ${mo.label}` : `${mo._dim} ${mo.label} (bulan penuh)`)
+        : lastDay ? `${lastDay} ${mo.label} (${weekly ? 'minggu' : 'bulan'} berjalan)` : dash,
+      dim: mo._dim, lastDay, pace, complete: mo._complete, gmv, ch, tG, tSv, tLs, sv, ls, acq, kpi, weeks,
+      proj: !weekly && !mo._complete && lastDay ? gmv / lastDay * mo._dim : null,
+      perVid: sv ? ch.sv / sv : null, perLive: ls ? ch.ls / ls : null,
+      vids, topV: vids ? vids.slice(0, 5) : [], vidGmv: vids ? sum(vids.map((v) => v[3])) : null,
+      prods, prodNote, topP, prodTot: prods ? sum(prods.map((p) => p[1])) : 0, prodQty: prods ? sum(prods.map((p) => p[2])) : 0,
+      topC, top5: gmv ? sum(topC.slice(0, 5).map((r) => r.gmv)) / gmv : null, top10: gmv ? sum(topC.map((r) => r.gmv)) / gmv : null,
+      kre: { roster: mo.roster.total, acq, posting: P.posting, berGmv: P.berGmv },
+      prev, perHari, curDays, stopped, pTopN: pTop.length, freshN: fresh.length,
+      fresh: fresh.slice(0, 5).map((r) => ({ u: r.u, gmv: Math.round(r.gmv) })),
+    };
+  }
+
+  // ringkasan angka yang dikirim ke AI (tanpa data mentah sheet)
+  function rptFacts(M) {
+    const r = (x) => (x == null || !isFinite(x) ? null : Math.round(x)), p = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 1000) / 10);
+    return {
+      meta: { brand: M.brand, jenis: M.weekly ? 'mingguan' : 'bulanan', periode: M.periode, cutOff: M.cut, hariBerjalan: M.lastDay,
+        hariSebulan: M.dim, pacePersen: p(M.pace), periodeSelesai: M.complete, tanpaLive: M.nl },
+      kpi: M.kpi.map((k) => ({ metrik: k.m, target: r(k.t), capaian: r(k.a), persen: p(k.r), status: k.st })),
+      gmv: { total: r(M.gmv), target: r(M.tG), proyeksiAkhirBulan: r(M.proj),
+        perMinggu: M.weeks.map((x) => ({ minggu: 'W' + x.n, tanggal: `${x.from}-${x.to}`, target: r(x.t), capaian: r(x.g) })) },
+      channel: { liveStreaming: r(M.ch.ls), shortVideo: r(M.ch.sv), sharelink: r(M.ch.sl) },
+      gmvPerHari: r(M.perHari), hariData: M.curDays,
+      pembanding: M.prev ? { periode: M.prev.label, hari: M.prev.days, gmv: r(M.prev.gmv), gmvPerHari: r(M.prev.perHari),
+        liveStreaming: r(M.prev.ls), shortVideo: r(M.prev.sv), sharelink: r(M.prev.sl) } : null,
+      konten: { video: M.sv, live: M.ls, targetVideo: r(M.tSv), targetLive: r(M.tLs), gmvPerVideo: r(M.perVid), gmvPerLive: r(M.perLive) },
+      topVideo: M.topV.map((v) => ({ kreator: v[1], produk: clip(v[4] || '', 60), gmv: r(v[3]), tanggal: v[0] })),
+      produk: M.topP.map((x) => ({ nama: clip(x[0], 70), gmv: r(x[1]), qty: r(x[2]) })),
+      kreator: { terdaftar: M.kre.roster, diakuisisi: M.kre.acq, aktifPosting: M.kre.posting, menghasilkanGmv: M.kre.berGmv,
+        porsiTop5Persen: p(M.top5), top: M.topC.map((c) => ({ u: c.u, ls: r(c.ls), sv: r(c.sv), sl: r(c.sl), total: r(c.gmv) })),
+        jumlahBaruBerGmv: M.freshN, baruBerGmv: M.fresh, top10PeriodeLaluTanpaGmvSekarang: M.stopped },
+    };
+  }
+
+  // teks otomatis (tanpa AI): dipakai sampai/kalau analisis AI tidak tersedia
+  function rptAuto(M) {
+    const shortName = (m) => m.replace(/ \(.*\)/, '').replace('Konten ', '');
+    const bad = M.kpi.filter((k) => k.r != null && k.st !== 'On track').sort((x, y) => x.r - y.r);
+    const good = M.kpi.filter((k) => k.st === 'On track');
+    const chs = [['Live Streaming', M.ch.ls], ['Short Video', M.ch.sv], ['Sharelink', M.ch.sl]].filter((c) => !(M.nl && c[0] === 'Live Streaming'));
+    const topCh = [...chs].sort((x, y) => y[1] - x[1])[0];
+    const share = (v) => (M.gmv ? v / M.gmv : null);
+    const per = M.weekly ? 'minggu ini' : 'bulan ini';
+    const out = {};
+    out.risiko = bad.length ? `Capaian ${shortName(bad[0].m)} baru ${pc1(bad[0].r)} dari target ${per}.` : 'Belum ada KPI yang tertinggal dari target.';
+    out.aksi = bad.length ? `Kejar target ${shortName(bad[0].m)}` : 'Pertahankan performa';
+    out.kpi = [good.length ? `Capaian ${good.map((k) => shortName(k.m)).join(' dan ')} sudah on track` : '',
+      bad.length ? `${good.length ? 'namun' : 'Capaian'} ${bad.map((k) => `${shortName(k.m)} (${pc1(k.r)})`).join(' dan ')} masih perlu dikejar` : ''].filter(Boolean).join(', ') + '.';
+    const ratio = M.prev && M.perHari != null ? M.perHari / M.prev.perHari : null;
+    const vsPrev = ratio ? ` Rata-rata GMV per hari ${rp(M.perHari)}, ${ratio >= 1.95 ? `naik ${nf1.format(ratio)} kali lipat` : ratio >= 1 ? `naik ${pc1(ratio - 1)}` : `turun ${pc1(1 - ratio)}`} dibanding ${M.prev.label} (${rp(M.prev.perHari)} per hari).` : '';
+    out.gmv = `GMV ${M.periode} ${rp(M.gmv)}${M.tG ? `, atau ${pc1(M.gmv / M.tG)} dari target ${rp(M.tG)}` : ''}${M.pace != null && M.pace < 1 ? `, dengan pace hari berjalan ${pc1(M.pace)}` : ''}.`
+      + (M.proj ? ` Dengan laju saat ini, proyeksi akhir bulan ${rp(M.proj)}${M.tG ? ` (${pc1(M.proj / M.tG)} dari target)` : ''}.` : '') + vsPrev;
+    out.channel = topCh && M.gmv ? `${topCh[0]} menyumbang GMV terbesar, yaitu ${rp(topCh[1])} (${pc1(share(topCh[1]))} dari total).` : 'Belum ada GMV di periode ini.';
+    out.konten = [M.sv != null && `Video SV ${n0(M.sv)}${M.tSv ? ` (${pc1(M.sv / M.tSv)} dari target)` : ''}${M.perVid ? `, GMV per video ${rp(M.perVid)}` : ''}`,
+      !M.nl && M.ls != null && `sesi live ${n0(M.ls)}${M.tLs ? ` (${pc1(M.ls / M.tLs)} dari target)` : ''}${M.perLive ? `, GMV per sesi ${rp(M.perLive)}` : ''}`]
+      .filter(Boolean).join('; ') + '.';
+    out.video = M.topV.length ? `Video dengan GMV tertinggi diunggah oleh ${M.topV[0][1]} (${rp(M.topV[0][3])})${M.topV[0][4] ? ` untuk produk ${clip(M.topV[0][4], 50)}` : ''}.` : 'Belum ada video ber-GMV di periode ini.';
+    out.produk = M.topP.length && M.prodTot ? `${clip(M.topP[0][0], 60)} menjadi produk terlaris dengan GMV ${rp(M.topP[0][1])} (${pc1(M.topP[0][1] / M.prodTot)} dari total produk) dan ${n0(M.topP[0][2])} item terjual.` : M.prodNote || 'Belum ada penjualan produk di periode ini.';
+    out.kreator = M.topC.length ? `${Math.min(5, M.topC.length)} kreator teratas menyumbang ${pc1(M.top5)} dari total GMV.${M.stopped.length ? ` ${M.stopped.length} dari ${M.pTopN} kreator terbesar ${M.prev.label} belum menghasilkan GMV lagi.` : ''}${M.freshN ? ` ${M.freshN} kreator mulai menghasilkan GMV dibanding ${M.prev.label}.` : ''}` : 'Belum ada kreator yang menghasilkan GMV.';
+    out.baik = [...good.map((k) => `Capaian ${shortName(k.m)} ${pc1(k.r)} dari target.`),
+      ratio && ratio > 1 ? `Rata-rata GMV per hari naik dibanding ${M.prev.label} (${rp(M.perHari)} vs ${rp(M.prev.perHari)}).` : '', topCh && M.gmv ? `${topCh[0]} menjadi channel penyumbang GMV terbesar (${pc1(share(topCh[1]))}).` : '']
+      .filter(Boolean).slice(0, 3);
+    if (!out.baik.length) out.baik = ['Data periode ini sudah terkumpul untuk evaluasi.'];
+    out.perbaiki = [...bad.map((k) => `Mengejar ketertinggalan ${shortName(k.m)} yang baru ${pc1(k.r)} dari target.`),
+      M.stopped.length ? `Mengaktifkan kembali ${M.stopped.length} kreator andalan ${M.prev.label} yang belum menghasilkan GMV.` : ''].filter(Boolean).slice(0, 3);
+    if (!out.perbaiki.length) out.perbaiki = ['Menjaga konsistensi posting kreator.'];
+    out.rencana = [...bad.slice(0, 2).map((k) => ({ inisiatif: `Peningkatan ${shortName(k.m)}`, tujuan: `Mengejar target yang baru ${pc1(k.r)}`,
+      target: 'Mencapai target', pic: 'Tim WEI', timeline: M.weekly ? 'Minggu depan' : 'Sisa bulan ini' })),
+      M.stopped.length ? { inisiatif: `Reaktivasi kreator andalan ${M.prev.label}`, tujuan: 'Mengembalikan kontribusi kreator lama', target: `Mengaktifkan kembali ${M.stopped.length} kreator`, pic: 'Tim WEI', timeline: M.weekly ? 'Minggu depan' : 'Sisa bulan ini' } : null]
+      .filter(Boolean);
+    if (!out.rencana.length) out.rencana = [{ inisiatif: 'Pertahankan performa', tujuan: 'Menjaga capaian di atas target', target: 'On track semua KPI', pic: 'Tim WEI', timeline: M.weekly ? 'Minggu depan' : 'Bulan depan' }];
+    return out;
+  }
+
+  // teks per bagian: hasil edit > AI > otomatis
+  function rptText(M) {
+    const k = rptKey(M.mo, M.w), ed = RPT_ED[k] || {}, ai = RPT_AI[k] && RPT_AI[k].text, auto = rptAuto(M);
+    const T = (path) => { if (ed[path] != null) return ed[path]; const v = ai && pathGet(ai, path); return v != null && v !== '' ? v : pathGet(auto, path); };
+    T.list = (key) => ((ai && Array.isArray(ai[key]) && ai[key].length) ? ai[key] : auto[key]).map((_, j) => T(`${key}.${j}`));
+    T.plan = () => ((ai && Array.isArray(ai.rencana) && ai.rencana.length) ? ai.rencana : auto.rencana)
+      .map((_, j) => Object.fromEntries(['inisiatif', 'tujuan', 'target', 'pic', 'timeline'].map((f) => [f, T(`rencana.${j}.${f}`) || ''])));
+    return T;
+  }
+
+  function rptDocHTML(M, T) {
+    const ed = (path, tag = 'p', lead = '') => `<${tag}>${lead}<span class="ed" contenteditable="true" spellcheck="false" data-ed="${path}" data-ph="Tulis analisis…">${esc(T(path))}</span></${tag}>`;
+    const tbl = (head, rows, foot, nums) => `<div class="tw"><table><thead><tr>${head.map((h, j) => `<th${nums.includes(j) ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r) => `<tr>${r.map((c, j) => `<td${nums.includes(j) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody>
+      ${foot ? `<tfoot><tr class="tot">${foot.map((c, j) => `<td${nums.includes(j) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr></tfoot>` : ''}</table></div>`;
+    const jenis = M.weekly ? 'Mingguan' : 'Bulanan', sh = (v) => (M.gmv ? pc1(v / M.gmv) : dash);
+    const topCh = [['Live Streaming', M.ch.ls], ['Short Video', M.ch.sv], ['Sharelink', M.ch.sl]].filter((c) => !(M.nl && c[0] === 'Live Streaming')).sort((x, y) => y[1] - x[1])[0];
+    const wkCols = M.weeks.map((x) => 'W' + x.n);
+    const sumOn = (k) => sum(M.weeks.filter((x) => x.on && x[k] != null).map((x) => x[k]));
+    let s = 1;
+    const H2 = (t) => `<h2>${s++}. ${t}</h2>`;
+    return `<article class="rpt" style="--rpt:${esc(M.accent)}" id="rpt-doc">
+      <div class="rhead"><img src="${esc(M.logo)}" alt="${esc(M.brand)}"><div class="weibox"><img src="logo-wei.png" alt="Warna Emas Indonesia"></div></div>
+      <h1>Laporan Performa ${jenis} ${esc(M.brand)} x WEI</h1>
+      <table class="meta"><tbody>
+        <tr><th>Brand</th><td>${esc(M.brand)}</td></tr><tr><th>Program</th><td>Community Performance (TikTok Shop Affiliate)</td></tr>
+        <tr><th>Periode laporan</th><td>${esc(M.periode)}</td></tr><tr><th>Cut off data</th><td>${esc(M.cut)}</td></tr>
+        <tr><th>Disusun oleh</th><td>PT Warna Emas Indonesia (WEI)</td></tr><tr><th>Sumber data</th><td>Spreadsheet ${esc(S.data.sheet || '')}</td></tr></tbody></table>
+
+      ${H2('Ringkasan Eksekutif')}
+      <ul>
+        <li><b>GMV:</b> total GMV ${esc(M.periode)} ${rpFull(M.gmv)}${M.tG ? ` dari target ${rpFull(M.tG)}, atau ${pc1(M.gmv / M.tG)} achievement` : ''}${M.pace != null && M.pace < 1 ? ` (pace hari berjalan ${pc1(M.pace)})` : ''}.</li>
+        ${topCh && M.gmv ? `<li><b>Channel utama:</b> ${topCh[0]} menyumbang GMV terbesar, yaitu ${rpFull(topCh[1])} (${sh(topCh[1])} dari total).</li>` : ''}
+        <li><b>Konten:</b> ${n0(M.sv)} Short Video${M.nl ? '' : ` dan ${n0(M.ls)} Live Streaming`} terpublikasi${M.tSv ? `, dari target ${n0(M.tSv)} SV${M.nl ? '' : ` dan ${n0(M.tLs)} LS`}` : ''}.</li>
+        ${!M.weekly && M.acq != null ? `<li><b>Kreator:</b> ${n0(M.acq)} kreator berhasil diakuisisi${M.mo.target.creator ? ` dari target ${n0(M.mo.target.creator)} (${pc1(M.acq / M.mo.target.creator)})` : ''}.</li>` : ''}
+        ${M.topP.length ? `<li><b>Produk terlaris:</b> ${esc(clip(M.topP[0][0], 70))} dengan GMV ${rpFull(M.topP[0][1])} dan ${n0(M.topP[0][2])} item terjual.</li>` : ''}
+        ${ed('risiko', 'li', '<b>Risiko utama:</b> ')}${ed('aksi', 'li', '<b>Aksi prioritas:</b> ')}
+      </ul>
+
+      ${H2(`KPI Utama ${M.weekly ? 'Minggu' : 'Bulan'} Ini`)}
+      ${tbl(['Metrik', 'Target', 'Achievement', '% Ach', 'Status'], M.kpi.map((k) => [esc(k.m), n0(k.t), n0(k.a), pc1(k.r), k.st]), null, [1, 2, 3])}
+      ${ed('kpi', 'p', '<b>Catatan:</b> ')}
+
+      ${H2('Performa GMV')}
+      <h3>${s - 1}.1 GMV per Minggu</h3>
+      ${tbl(['Minggu', 'Tanggal', 'Target GMV (Rp)', 'Achievement (Rp)', '% Ach'],
+        M.weeks.map((x) => ['W' + x.n, `${x.from} s.d. ${x.to}`, n0(x.t), n0(x.g), x.g != null && x.t ? pc1(x.g / x.t) : dash]),
+        M.weekly ? null : ['Total', `1 s.d. ${M.dim}`, n0(M.tG), n0(M.gmv), M.tG ? pc1(M.gmv / M.tG) : dash], [2, 3, 4])}
+      ${M.proj ? `<p><b>Proyeksi akhir bulan:</b> ${rpFull(M.proj)}${M.tG ? ` (${pc1(M.proj / M.tG)} dari target)` : ''}, dari laju ${n0(M.lastDay)} hari pertama.</p>` : ''}
+      ${ed('gmv', 'p', '<b>Analisis:</b> ')}
+      <h3>${s - 1}.2 GMV per Channel</h3>
+      ${tbl(['Channel', ...wkCols, 'Total (Rp)', 'Kontribusi'],
+        [['Live Streaming (LS)', 'ls', M.ch.ls], ['Short Video (SV)', 'sv', M.ch.sv], ['Sharelink (SL)', 'sl', M.ch.sl]].map(([lab, k, t]) => [lab, ...M.weeks.map((x) => n0(x[k])), n0(t), sh(t)]),
+        ['Total', ...M.weeks.map((x) => n0(x.g)), n0(M.gmv), M.gmv ? '100%' : dash], M.weeks.map((_, j) => j + 1).concat([M.weeks.length + 1, M.weeks.length + 2]))}
+      ${ed('channel', 'p', '<b>Analisis:</b> ')}
+
+      ${H2('Performa Konten')}
+      ${tbl(M.nl ? ['Minggu', 'Target SV', 'Ach SV', '% Ach SV'] : ['Minggu', 'Target LS', 'Ach LS', '% Ach LS', 'Target SV', 'Ach SV', '% Ach SV'],
+        M.weeks.map((x) => [`W${x.n}`, ...(M.nl ? [] : [n0(x.tLs), n0(x.live), x.live != null && x.tLs ? pc1(x.live / x.tLs) : dash]), n0(x.tSv), n0(x.vid), x.vid != null && x.tSv ? pc1(x.vid / x.tSv) : dash]),
+        M.weekly ? null : ['Total', ...(M.nl ? [] : [n0(M.tLs), n0(M.ls), M.ls != null && M.tLs ? pc1(M.ls / M.tLs) : dash]), n0(M.tSv), n0(M.sv), M.sv != null && M.tSv ? pc1(M.sv / M.tSv) : dash],
+        M.nl ? [1, 2, 3] : [1, 2, 3, 4, 5, 6])}
+      <p><b>Total konten terpublikasi:</b> ${n0((M.sv || 0) + (M.ls || 0))} konten${M.nl ? '' : ` (${n0(M.ls)} LS + ${n0(M.sv)} SV)`}${M.perVid ? ` · GMV per video ${rp(M.perVid)}` : ''}${M.perLive ? ` · GMV per sesi live ${rp(M.perLive)}` : ''}.</p>
+      ${ed('konten', 'p', '<b>Analisis:</b> ')}
+
+      ${H2('Konten Terbaik')}
+      <h3>${s - 1}.1 Top Short Video dengan GMV</h3>
+      ${M.vids == null ? '<p class="muted">VIDEO BANK brand ini tidak punya kolom Video ID atau GMV, jadi daftar ini belum tersedia.</p>'
+        : !M.topV.length ? '<p class="muted">Belum ada video ber-GMV yang diupload di periode ini.</p>'
+        : `<p>Total GMV video ber-GMV yang diupload di periode ini (kolom GMV VIDEO BANK): <b>${rpFull(M.vidGmv)}</b></p>
+          ${tbl(['No', 'Kreator', 'Produk', 'GMV (Rp)', 'Tanggal Post', 'Link'], M.topV.map(([d, u, vid, g, prod], j) => [j + 1, esc(u), esc(clip(prod || '-', 60)), n0(g),
+            esc(d.split('-').reverse().join('/')), `<a href="https://www.tiktok.com/@${encodeURIComponent(u)}/video/${encodeURIComponent(vid)}" target="_blank" rel="noopener">Lihat video</a>`]), null, [3])}`}
+      ${ed('video', 'p', '<b>Insight konten:</b> ')}
+
+      ${H2('Top Produk')}
+      ${M.prods == null ? `<p class="muted">${esc(M.prodNote)}</p>` : M.topP.length
+        ? tbl(['No', 'Produk', 'GMV TAP+SC (Rp)', 'Qty Sold', 'Kontribusi GMV'], M.topP.map((x, j) => [j + 1, esc(clip(x[0], 70)), n0(x[1]), n0(x[2]), M.prodTot ? pc1(x[1] / M.prodTot) : dash]),
+          ['', 'Total', n0(M.prodTot), n0(M.prodQty), '100%'], [2, 3, 4]) : '<p class="muted">Belum ada penjualan produk di periode ini.</p>'}
+      ${M.prods == null ? '' : ed('produk', 'p', '<b>Analisis:</b> ')}
+
+      ${H2('Performa Kreator')}
+      <h3>${s - 1}.1 Ringkasan Kreator</h3>
+      ${tbl(['Metrik', 'Jumlah', 'Catatan'], [
+        ['Kreator terdaftar di roster', n0(M.kre.roster), esc(M.mo.label)],
+        !M.weekly && M.kre.acq != null && ['Kreator diakuisisi', n0(M.kre.acq), M.mo.target.creator ? `Target ${n0(M.mo.target.creator)} (${pc1(M.kre.acq / M.mo.target.creator)})` : dash],
+        ['Kreator aktif posting konten', n0(M.kre.posting), 'Mengunggah video atau live di periode ini'],
+        ['Kreator yang menghasilkan GMV', n0(M.kre.berGmv), M.kre.roster ? `${pc1(M.kre.berGmv / M.kre.roster)} dari kreator terdaftar` : dash],
+      ].filter(Boolean), null, [1])}
+      <h3>${s - 1}.2 Top 10 Kreator berdasarkan GMV</h3>
+      ${M.topC.length ? tbl(['No', 'Kreator', 'GMV LS (Rp)', 'GMV SV (Rp)', 'GMV SL (Rp)', 'Total GMV (Rp)'],
+        M.topC.map((r, j) => [j + 1, esc(r.u), n0(r.ls), n0(r.sv), n0(r.sl), n0(r.gmv)]), null, [2, 3, 4, 5]) : '<p class="muted">Belum ada kreator yang menghasilkan GMV.</p>'}
+      ${ed('kreator', 'p', '<b>Analisis:</b> ')}
+
+      ${H2('Insight, Evaluasi, dan Rencana ke Depan')}
+      <h3>${s - 1}.1 Yang Berjalan Baik</h3><ul>${T.list('baik').map((_, j) => ed(`baik.${j}`, 'li')).join('')}</ul>
+      <h3>${s - 1}.2 Yang Perlu Diperbaiki</h3><ul>${T.list('perbaiki').map((_, j) => ed(`perbaiki.${j}`, 'li')).join('')}</ul>
+      <h3>${s - 1}.3 Rencana ke Depan</h3>
+      <div class="tw"><table><thead><tr><th>Inisiatif</th><th>Tujuan</th><th>Target</th><th>PIC</th><th>Timeline</th></tr></thead><tbody>
+        ${T.plan().map((_, j) => `<tr>${['inisiatif', 'tujuan', 'target', 'pic', 'timeline'].map((f) => `<td><span class="ed" contenteditable="true" spellcheck="false" data-ed="rencana.${j}.${f}">${esc(T(`rencana.${j}.${f}`) || '')}</span></td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>
+
+      <h2>Lampiran</h2>
+      <h3>A. Definisi Metrik</h3>
+      ${tbl(['Istilah', 'Arti'], [['GMV', 'Gross Merchandise Value, total nilai transaksi dalam Rupiah'], ['LS', 'Live Streaming'], ['SV', 'Short Video'],
+        ['SL', 'Sharelink, penjualan lewat tautan produk yang dibagikan kreator'], ['TAP', 'Transaksi dari TikTok Affiliate Partner'], ['SC', 'Transaksi dari Seller Center'],
+        ['% Ach', 'Achievement dibagi target, dikali 100%'], ['Pace', 'Porsi hari yang sudah berjalan dalam bulan (hari data terakhir / jumlah hari)'],
+        ['W1 sampai W5', 'Pembagian minggu dalam satu bulan sesuai kalender kerja tim']], null, [])}
+      <p class="foot">Dibuat otomatis dari dashboard pada ${esc(new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }))}.
+        ${RPT_AI[rptKey(M.mo, M.w)] ? 'Teks analisis dibantu AI (Gemma) dan sudah dapat diedit tim.' : 'Teks analisis dibuat otomatis dari angka dashboard.'}</p>
+    </article>`;
+  }
+
+  function pageReport(mo, i, w) {
+    if (!mo._last) return warningBanner(mo) + `<div class="state"><h2>Belum ada data untuk ${esc(mo.label)}</h2><p class="muted">Report bisa dibuat setelah tab Creator Performance bulan ini berisi GMV atau konten.</p></div>`;
+    if (w && !mo._wk.some((x) => x.n === w && weeksOf(mo, 0).includes(x.n))) return warningBanner(mo) + emptyWeek(mo, w);
+    const M = reportModel(mo, i, w), T = rptText(M), k = rptKey(mo, w);
+    S.rpt = { M, T, k };
+    const ai = RPT_AI[k], busy = RPT_BUSY[k], edited = Object.keys(RPT_ED[k] || {}).length;
+    return `${warningBanner(mo)}
+      <div class="rpt-bar">
+        <button type="button" class="rpt-btn pri" data-action="rpt-ai" ${busy ? 'disabled' : ''}>${busy ? 'AI sedang menulis…' : ai ? 'Tulis ulang dengan AI' : 'Buat analisis AI'}</button>
+        <button type="button" class="rpt-btn" data-action="rpt-pdf">Unduh PDF</button>
+        <button type="button" class="rpt-btn" data-action="rpt-ppt">Unduh PPT</button>
+        ${edited ? '<button type="button" class="rpt-btn" data-action="rpt-reset">Kembalikan teks</button>' : ''}
+        <span class="note">${w ? `Report mingguan W${w}` : 'Report bulanan'}: pilih <b>Semua</b> atau satu minggu di filter atas. Teks berlatar kuning bisa diedit sebelum diunduh.</span>
+      </div>
+      <p class="rpt-msg" id="rpt-msg" role="status">${esc(S.rptMsg && S.rptMsg.k === k ? S.rptMsg.t : ai ? `Analisis dari AI (${ai.model}). Cek ulang sebelum dikirim ke klien.` : 'Teks analisis saat ini dibuat otomatis dari angka. Klik "Buat analisis AI" untuk versi AI.')}</p>
+      ${rptDocHTML(M, T)}`;
+  }
+
+  async function rptAI() {
+    if (!S.rpt) return;
+    const { M, k } = S.rpt, ep = S.epoch;
+    RPT_BUSY[k] = true; S.rptMsg = { k, t: 'AI sedang menulis analisis, biasanya 10–40 detik…' }; render();
+    try {
+      const r = await fetch('/api/report', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: S.brand, facts: rptFacts(M) }) });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 401) { if (ep === S.epoch) endSession(body.error || 'Sesi berakhir, silakan masuk lagi.', 'ended'); return; }
+      if (!r.ok || !body.text) throw new Error(body.error || 'HTTP ' + r.status);
+      RPT_AI[k] = { text: body.text, model: body.model || 'Gemma' };
+      delete RPT_ED[k];  // teks AI baru menggantikan edit lama
+      S.rptMsg = { k, t: `Analisis dari AI (${RPT_AI[k].model}). Cek ulang sebelum dikirim ke klien.` };
+    } catch (e) {
+      S.rptMsg = { k, t: `${e.message || 'Analisis AI gagal dibuat.'} Teks otomatis tetap dipakai.` };
+    } finally {
+      delete RPT_BUSY[k];
+      if (ep === S.epoch) render();
+    }
+  }
+
+  function rptPrint() {
+    if (!S.rpt) return;
+    const t = document.title, M = S.rpt.M;
+    document.title = `Laporan ${M.weekly ? 'Mingguan' : 'Bulanan'} ${M.brand} x WEI - ${M.periode}`;
+    const back = () => { document.title = t; window.removeEventListener('afterprint', back); };
+    window.addEventListener('afterprint', back);
+    window.print();
+  }
+
+  // ---------- PPT (PptxGenJS, dimuat saat dibutuhkan) ----------
+  const PPT_SRC = 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';
+  const PPT_SRI = 'sha384-Cck14aA9cifjYolcnjebXRfWGkz5ltHMBiG4px/j8GS+xQcb7OhNQWZYyWjQ+UwQ';
+  let pptLib = null;
+  const loadPpt = () => pptLib || (pptLib = new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = PPT_SRC; s.integrity = PPT_SRI; s.crossOrigin = 'anonymous';
+    s.onload = () => (window.PptxGenJS ? ok(window.PptxGenJS) : no(new Error('Library PPT tidak terbaca.')));
+    s.onerror = () => { pptLib = null; no(new Error('Library PPT gagal dimuat. Cek koneksi internet.')); };
+    document.head.appendChild(s);
+  }));
+  // logo -> PNG (webp tidak didukung PowerPoint) + ukuran asli
+  async function pngOf(src) {
+    const im = new Image();
+    im.src = src;
+    await im.decode();
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    c.getContext('2d').drawImage(im, 0, 0);
+    return { data: c.toDataURL('image/png'), w: im.naturalWidth, h: im.naturalHeight };
+  }
+  const hexMix = (hex, t) => { const n = parseInt(hex.replace('#', ''), 16), c = [n >> 16, (n >> 8) & 255, n & 255];
+    return c.map((v) => Math.round(v * (1 - t) + 255 * t).toString(16).padStart(2, '0')).join('').toUpperCase(); };
+
+  const hexDark = (hex, f) => { const n = parseInt(hex.replace('#', ''), 16);
+    return [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f).toString(16).padStart(2, '0')).join('').toUpperCase(); };
+
+  async function rptPpt(btn) {
+    if (!S.rpt) return;
+    const { M, T } = S.rpt, msg = (t) => { const el = $('#rpt-msg'); if (el) el.textContent = t; };
+    btn.disabled = true; msg('Menyiapkan PPT…');
+    try {
+      const [PptxGenJS, logo, wei] = await Promise.all([loadPpt(), pngOf(M.logo), pngOf('logo-wei.png')]);
+      const pptx = new PptxGenJS();
+      pptx.layout = 'LAYOUT_WIDE';  // 13,33 x 7,5 inci
+      const A = M.accent.replace('#', '').toUpperCase(), TINT = hexMix(A, 0.92), TINT2 = hexMix(A, 0.85), LINE = hexMix(A, 0.7), INK = '1A1A1A', GREY = '6B6B6B';
+      const F = 'Arial', jenis = M.weekly ? 'Mingguan' : 'Bulanan', foot = `${M.brand} x WEI  |  Laporan Performa ${jenis} ${M.periode}`;
+      const fit = (im, w, h) => { const r = Math.min(w / im.w, h / im.h); return { w: im.w * r, h: im.h * r }; };
+      const img = (sl, im, x, y, w, h) => { const d = fit(im, w, h); sl.addImage({ data: im.data, x: x + (w - d.w) / 2, y: y + (h - d.h) / 2, w: d.w, h: d.h }); };
+      const card = (sl, x, y, w, h, fill = 'FFFFFF') => sl.addShape(pptx.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.12, fill: { color: fill }, line: { color: fill },
+        shadow: { type: 'outer', blur: 6, offset: 2, angle: 90, color: '000000', opacity: 0.12 } });
+      const logos = (sl, x, y) => { card(sl, x, y, 1.9, 0.8); img(sl, logo, x + 0.15, y + 0.1, 1.6, 0.6); sl.addShape(pptx.ShapeType.roundRect, { x: x + 2.05, y, w: 1.6, h: 0.8, rectRadius: 0.08, fill: { color: '141414' }, line: { color: '141414' } }); img(sl, wei, x + 2.17, y + 0.14, 1.36, 0.52); };
+      let page = 0;
+      const frame = (title) => {
+        const sl = pptx.addSlide(); page++;
+        sl.background = { color: TINT };
+        sl.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 1.2, fill: { color: A }, line: { color: A } });
+        sl.addText(title, { x: 0.6, y: 0.18, w: 8.6, h: 0.85, fontFace: F, fontSize: 28, bold: true, italic: true, color: 'FFFFFF' });
+        logos(sl, 9.15, 0.2);
+        sl.addText(foot, { x: 0.6, y: 6.95, w: 10, h: 0.35, fontFace: F, fontSize: 11, color: A });
+        sl.addText(String(page), { x: 12.2, y: 6.95, w: 0.6, h: 0.35, fontFace: F, fontSize: 11, color: A, align: 'right' });
+        return sl;
+      };
+      const kbox = (sl, x, y, w, h, label, value, sub) => {
+        card(sl, x, y, w, h);
+        sl.addText([{ text: label, options: { fontSize: 13, bold: true, color: GREY, breakLine: true } },
+          { text: value, options: { fontSize: 30, bold: true, color: A, breakLine: true } }, ...(sub ? [{ text: sub, options: { fontSize: 12, color: GREY } }] : [])],
+        { x: x + 0.25, y: y + 0.1, w: w - 0.4, h: h - 0.2, fontFace: F, valign: 'middle', paraSpaceAfter: 2 });
+      };
+      const tbox = (sl, x, y, w, h, title, body, color = A) => {
+        card(sl, x, y, w, h);
+        const lines = Array.isArray(body) ? body.map((t) => ({ text: t, options: { bullet: true, breakLine: true } })) : [{ text: body }];
+        sl.addText([{ text: title, options: { fontSize: 16, bold: true, italic: true, color, breakLine: true } }, ...lines],
+          { x: x + 0.25, y: y + 0.12, w: w - 0.45, h: h - 0.24, fontFace: F, fontSize: 13, color: INK, valign: 'top', paraSpaceAfter: 6 });
+      };
+      const table = (sl, head, rows, x, y, w, colW, opt = {}) => {
+        const H = head.map((t) => ({ text: t, options: { bold: true, color: 'FFFFFF', fill: { color: A } } }));
+        const R = rows.map((r, j) => r.map((t) => ({ text: String(t), options: { fill: { color: j % 2 ? TINT : 'FFFFFF' }, bold: !!opt.boldLast && j === rows.length - 1 } })));
+        sl.addTable([H, ...R], { x, y, w, colW, fontFace: F, fontSize: opt.fs || 13, color: INK, border: { type: 'solid', pt: 0.5, color: LINE }, margin: 0.06, valign: 'middle' });
+      };
+      const divider = (no, title, sub) => {
+        const sl = pptx.addSlide(); page++;
+        sl.background = { color: A };
+        sl.addText(no, { x: 0.8, y: 2.3, w: 4, h: 1.2, fontFace: F, fontSize: 72, bold: true, color: 'F5C400' });
+        sl.addText(title, { x: 0.8, y: 3.4, w: 11.5, h: 1.2, fontFace: F, fontSize: 48, bold: true, italic: true, color: 'FFFFFF' });
+        sl.addText(sub, { x: 0.8, y: 4.6, w: 11, h: 0.6, fontFace: F, fontSize: 20, color: 'FFFFFF' });
+        logos(sl, 9.15, 0.4);
+      };
+
+      // 1. sampul
+      let sl = pptx.addSlide(); page++;
+      sl.background = { color: TINT };
+      sl.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 7, h: 7.5, fill: { color: A }, line: { color: A } });
+      card(sl, 0.8, 0.8, 2.6, 1.05); img(sl, logo, 0.95, 0.9, 2.3, 0.85);
+      sl.addText(`Laporan Performa\n${jenis}`, { x: 0.8, y: 2.3, w: 6, h: 2.2, fontFace: F, fontSize: 46, bold: true, italic: true, color: 'FFFFFF', valign: 'top' });
+      sl.addText([{ text: 'Community Performance TikTok Shop', options: { breakLine: true } }, { text: `${M.periode}  |  Cut off ${M.cut}` }],
+        { x: 0.8, y: 4.6, w: 6, h: 1, fontFace: F, fontSize: 18, color: 'FFFFFF' });
+      img(sl, wei, 0.8, 6.1, 2.4, 0.8);
+      card(sl, 8.2, 2.4, 4.3, 2.7); img(sl, logo, 8.6, 2.9, 3.5, 1.7);
+
+      // 2. agenda
+      sl = frame('Agenda');
+      ['Ringkasan Eksekutif dan KPI Utama', 'Performa GMV per Minggu dan per Channel', 'Performa Konten dan Konten Terbaik', 'Top Produk dan Performa Kreator', 'Insight dan Rencana ke Depan']
+        .forEach((t, j) => {
+          sl.addShape(pptx.ShapeType.ellipse, { x: 0.9, y: 1.6 + j * 1.0, w: 0.8, h: 0.8, fill: { color: A }, line: { color: A } });
+          sl.addText(String(j + 1).padStart(2, '0'), { x: 0.9, y: 1.6 + j * 1.0, w: 0.8, h: 0.8, fontFace: F, fontSize: 18, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle' });
+          sl.addText(t, { x: 1.95, y: 1.6 + j * 1.0, w: 7, h: 0.8, fontFace: F, fontSize: 22, bold: true, color: INK, valign: 'middle' });
+        });
+      card(sl, 9.3, 2.0, 3.4, 2.8); img(sl, logo, 9.6, 2.6, 2.8, 1.6);
+
+      // 3. ringkasan eksekutif
+      sl = frame('Ringkasan Eksekutif');
+      const cw = 2.9, cg = 0.2;
+      kbox(sl, 0.6, 1.5, cw, 1.5, 'Total GMV', rp(M.gmv), M.tG ? `Target ${rp(M.tG)}` : '');
+      kbox(sl, 0.6 + (cw + cg), 1.5, cw, 1.5, 'Achievement GMV', M.tG ? pc1(M.gmv / M.tG) : dash, M.pace != null && M.pace < 1 ? `Pace ${pc1(M.pace)}` : '');
+      kbox(sl, 0.6 + 2 * (cw + cg), 1.5, cw, 1.5, 'Konten Terpublikasi', n0((M.sv || 0) + (M.ls || 0)), M.nl ? `${n0(M.sv)} SV` : `${n0(M.sv)} SV  |  ${n0(M.ls)} LS`);
+      if (!M.weekly && M.acq != null) kbox(sl, 0.6 + 3 * (cw + cg), 1.5, cw, 1.5, 'Kreator Diakuisisi', n0(M.acq), M.mo.target.creator ? `Target ${n0(M.mo.target.creator)}` : '');
+      else kbox(sl, 0.6 + 3 * (cw + cg), 1.5, cw, 1.5, 'Kreator ber-GMV', n0(M.kre.berGmv), `${n0(M.kre.posting)} aktif posting`);
+      const topCh = [['Live Streaming', M.ch.ls], ['Short Video', M.ch.sv], ['Sharelink', M.ch.sl]].filter((c) => !(M.nl && c[0] === 'Live Streaming')).sort((x, y) => y[1] - x[1])[0];
+      tbox(sl, 0.6, 3.3, 12.2, 3.4, `Poin Utama ${M.weekly ? 'Minggu' : 'Bulan'} Ini`, [
+        `GMV: ${rpFull(M.gmv)}${M.tG ? ` dari target ${rpFull(M.tG)} (${pc1(M.gmv / M.tG)})` : ''}${M.pace != null && M.pace < 1 ? `, pace ${pc1(M.pace)}` : ''}`,
+        topCh && M.gmv ? `Channel utama: ${topCh[0]} menyumbang ${rpFull(topCh[1])} (${pc1(topCh[1] / M.gmv)} dari total GMV)` : '',
+        M.topP.length ? `Produk terlaris: ${clip(M.topP[0][0], 60)} dengan GMV ${rpFull(M.topP[0][1])} dan ${n0(M.topP[0][2])} item terjual` : '',
+        `Risiko utama: ${T('risiko')}  |  Aksi prioritas: ${T('aksi')}`].filter(Boolean));
+
+      divider('01', 'Performa Bisnis', 'KPI utama dan GMV');
+
+      // KPI
+      sl = frame(`KPI Utama ${M.weekly ? 'Minggu' : 'Bulan'} Ini`);
+      table(sl, ['Metrik', 'Target', 'Achievement', '% Ach', 'Status'], M.kpi.map((k) => [k.m, n0(k.t), n0(k.a), pc1(k.r), k.st]), 0.6, 1.5, 12.2, [4, 2, 2.2, 1.6, 2.4]);
+      if (M.pace != null) kbox(sl, 0.6, 4.5, 3.6, 2.1, 'Pace Hari Berjalan', pc1(M.pace), `${M.lastDay} dari ${M.dim} hari`);
+      tbox(sl, M.pace != null ? 4.4 : 0.6, 4.5, M.pace != null ? 8.4 : 12.2, 2.1, 'Catatan', T('kpi'));
+
+      // GMV per minggu
+      sl = frame('GMV per Minggu');
+      card(sl, 0.6, 1.5, 8.2, 5.2);
+      sl.addChart(pptx.ChartType.bar, [{ name: 'Target', labels: M.weeks.map((x) => 'W' + x.n), values: M.weeks.map((x) => Math.round(x.t || 0)) },
+        { name: 'Achievement', labels: M.weeks.map((x) => 'W' + x.n), values: M.weeks.map((x) => Math.round(x.g || 0)) }],
+      { x: 0.8, y: 1.65, w: 7.8, h: 4.5, barDir: 'col', barGrouping: 'clustered', chartColors: [TINT2, A], showLegend: true, legendPos: 't', legendFontSize: 12,
+        valAxisLabelFormatCode: '#,##0', valAxisLabelFontSize: 10, catAxisLabelFontSize: 12, valGridLine: { color: TINT2, size: 0.5 } });
+      sl.addText(`GMV per minggu ${M.periode}, data sampai ${M.cut}.`, { x: 0.8, y: 6.15, w: 7.8, h: 0.4, fontFace: F, fontSize: 11, italic: true, color: GREY });
+      kbox(sl, 9.0, 1.5, 3.8, 1.5, `GMV ${M.weekly ? 'Minggu' : 'Bulan'} Ini`, rp(M.gmv), M.tG ? `${pc1(M.gmv / M.tG)} dari target` : '');
+      if (M.proj) kbox(sl, 9.0, 3.15, 3.8, 1.5, 'Proyeksi Akhir Bulan', rp(M.proj), M.tG ? `${pc1(M.proj / M.tG)} dari target` : '');
+      tbox(sl, 9.0, M.proj ? 4.8 : 3.15, 3.8, M.proj ? 1.9 : 3.55, 'Analisis', T('gmv'));
+
+      // GMV per channel
+      sl = frame('GMV per Channel');
+      const chRows = [['Live Streaming (LS)', 'ls', M.ch.ls], ['Short Video (SV)', 'sv', M.ch.sv], ['Sharelink (SL)', 'sl', M.ch.sl]];
+      table(sl, ['Channel', ...M.weeks.map((x) => 'W' + x.n), 'Total (Rp)', 'Kontribusi'],
+        [...chRows.map(([lab, k, t]) => [lab, ...M.weeks.map((x) => n0(x[k])), n0(t), M.gmv ? pc1(t / M.gmv) : dash]), ['Total', ...M.weeks.map((x) => n0(x.g)), n0(M.gmv), M.gmv ? '100%' : dash]],
+        0.6, 1.5, 12.2, [2.8, ...M.weeks.map(() => (12.2 - 2.8 - 1.9 - 1.6) / M.weeks.length), 1.9, 1.6], { boldLast: true });
+      chRows.forEach(([lab, , t], j) => kbox(sl, 0.6 + j * 2.95, 4.5, 2.8, 2.1, lab.replace(/ \(.*\)/, ''), M.gmv ? pc1(t / M.gmv) : dash, 'dari total GMV'));
+      tbox(sl, 9.45, 4.5, 3.35, 2.1, 'Analisis', T('channel'));
+
+      divider('02', 'Konten, Produk, dan Kreator', `Apa yang mendorong penjualan ${M.weekly ? 'minggu' : 'bulan'} ini`);
+
+      // konten
+      sl = frame('Performa Konten');
+      table(sl, M.nl ? ['Minggu', 'Target SV', 'Ach SV', '% Ach SV'] : ['Minggu', 'Target LS', 'Ach LS', '% Ach LS', 'Target SV', 'Ach SV', '% Ach SV'],
+        [...M.weeks.map((x) => [`W${x.n}`, ...(M.nl ? [] : [n0(x.tLs), n0(x.live), x.live != null && x.tLs ? pc1(x.live / x.tLs) : dash]), n0(x.tSv), n0(x.vid), x.vid != null && x.tSv ? pc1(x.vid / x.tSv) : dash]),
+          ...(M.weekly ? [] : [['Total', ...(M.nl ? [] : [n0(M.tLs), n0(M.ls), M.ls != null && M.tLs ? pc1(M.ls / M.tLs) : dash]), n0(M.tSv), n0(M.sv), M.sv != null && M.tSv ? pc1(M.sv / M.tSv) : dash]])],
+        0.6, 1.45, 12.2, M.nl ? [3, 3, 3, 3.2] : [1.6, 1.75, 1.75, 1.75, 1.75, 1.75, 1.85], { boldLast: !M.weekly, fs: 12 });
+      kbox(sl, 0.6, 4.75, 3.1, 1.9, 'GMV per Konten SV', M.perVid ? rp(M.perVid) : dash, 'GMV SV / jumlah SV');
+      if (!M.nl) kbox(sl, 3.85, 4.75, 3.1, 1.9, 'GMV per Sesi Live', M.perLive ? rp(M.perLive) : dash, 'GMV LS / jumlah sesi');
+      tbox(sl, M.nl ? 3.85 : 7.1, 4.75, M.nl ? 8.95 : 5.7, 1.9, 'Analisis', T('konten'));
+
+      // top video
+      sl = frame('Top Short Video dengan GMV');
+      if (M.topV.length) {
+        table(sl, ['No', 'Kreator', 'Produk', 'GMV (Rp)', 'Tanggal Post'], M.topV.map(([d, u, , g, prod], j) => [j + 1, u, clip(prod || '-', 45), n0(g), d.split('-').reverse().join('/')]),
+          0.6, 1.5, 12.2, [0.7, 2.9, 5.2, 1.7, 1.7]);
+        kbox(sl, 0.6, 5.0, 3.6, 1.7, 'Total GMV SV ber-GMV', rp(M.vidGmv), M.ch.sv ? `Top ${M.topV.length} = ${pc1(sum(M.topV.map((v) => v[3])) / M.vidGmv)} dari GMV video` : '');
+      } else sl.addText('Belum ada video ber-GMV di periode ini.', { x: 0.6, y: 1.6, w: 12, h: 0.6, fontFace: F, fontSize: 16, color: GREY });
+      tbox(sl, 4.4, 5.0, 8.4, 1.7, 'Insight Konten', T('video'));
+
+      // top produk
+      sl = frame('Top Produk');
+      if (M.topP.length) table(sl, ['No', 'Produk', 'GMV TAP+SC (Rp)', 'Qty', 'Kontribusi'],
+        [...M.topP.map((x, j) => [j + 1, clip(x[0], 38), n0(x[1]), n0(x[2]), M.prodTot ? pc1(x[1] / M.prodTot) : dash]), ['', 'Total', n0(M.prodTot), n0(M.prodQty), '100%']],
+        0.6, 1.4, 8.6, [0.6, 4.0, 1.7, 0.9, 1.4], { fs: 11, boldLast: true });
+      else sl.addText(M.prodNote || 'Belum ada penjualan produk di periode ini.', { x: 0.6, y: 1.6, w: 8.6, h: 1, fontFace: F, fontSize: 15, color: GREY });
+      tbox(sl, 9.45, 1.4, 3.35, 5.3, 'Analisis', T('produk'));
+
+      // kreator
+      sl = frame('Performa Kreator');
+      const kk = [['Terdaftar', M.kre.roster], ...(!M.weekly && M.kre.acq != null ? [['Diakuisisi', M.kre.acq]] : []), ['Aktif Posting', M.kre.posting], ['Menghasilkan GMV', M.kre.berGmv]];
+      const kw = (12.2 - (kk.length - 1) * 0.2) / kk.length;
+      kk.forEach(([lab, v], j) => kbox(sl, 0.6 + j * (kw + 0.2), 1.45, kw, 1.45, lab, n0(v)));
+      card(sl, 0.6, 3.15, 7.6, 3.55);
+      sl.addText('Funnel Kreator', { x: 0.85, y: 3.25, w: 7, h: 0.5, fontFace: F, fontSize: 16, bold: true, italic: true, color: A });
+      const base = M.kre.acq || M.kre.roster || 1;
+      [[M.kre.acq != null ? 'Diakuisisi' : 'Terdaftar', M.kre.acq ?? M.kre.roster, hexDark(A, 0.65)], ['Aktif posting', M.kre.posting, A], ['Menghasilkan GMV', M.kre.berGmv, 'F5C400']].forEach(([lab, v, col], j, arr) => {
+        const wv = Math.max(2.2, 7.0 * Math.min(1, (v || 0) / base) ** 0.35 * (1 - j * 0.08));
+        sl.addShape(pptx.ShapeType.roundRect, { x: 0.85, y: 3.85 + j * 0.9, w: wv, h: 0.72, rectRadius: 0.08, fill: { color: col }, line: { color: col } });
+        const prevV = j ? arr[j - 1][1] : null;
+        sl.addText([{ text: lab + '  ', options: { bold: true } }, { text: `${n0(v)} kreator${prevV ? `  |  ${pc1(v / prevV)}` : ''}` }],
+          { x: 1.0, y: 3.85 + j * 0.9, w: Math.max(wv, 5) - 0.2, h: 0.72, fontFace: F, fontSize: 14, color: j === 2 ? INK : 'FFFFFF', valign: 'middle' });
+      });
+      tbox(sl, 8.4, 3.15, 4.4, 3.55, 'Analisis', T('kreator'));
+
+      // top 10 kreator
+      sl = frame('Top 10 Kreator berdasarkan GMV');
+      if (M.topC.length) table(sl, ['No', 'Kreator', 'GMV LS', 'GMV SV', 'GMV SL', 'Total GMV'], M.topC.map((r, j) => [j + 1, r.u, n0(r.ls), n0(r.sv), n0(r.sl), n0(r.gmv)]),
+        0.6, 1.4, 8.6, [0.6, 2.6, 1.35, 1.35, 1.35, 1.35], { fs: 12 });
+      kbox(sl, 9.45, 1.4, 3.35, 1.7, 'Porsi GMV Top 10', pc1(M.top10), `dari total GMV ${M.weekly ? 'minggu' : 'bulan'} ini`);
+      tbox(sl, 9.45, 3.3, 3.35, 3.4, 'Analisis', T('kreator'));
+
+      divider('03', 'Insight dan Rencana', `Evaluasi ${M.weekly ? 'minggu' : 'bulan'} ini dan langkah ke depan`);
+
+      sl = frame('Insight dan Evaluasi');
+      tbox(sl, 0.6, 1.5, 6.0, 5.2, 'Yang Berjalan Baik', T.list('baik'), '2E7D4F');
+      tbox(sl, 6.8, 1.5, 6.0, 5.2, 'Yang Perlu Diperbaiki', T.list('perbaiki'), A);
+
+      sl = frame('Rencana ke Depan');
+      table(sl, ['Inisiatif', 'Tujuan', 'Target', 'PIC', 'Timeline'], T.plan().map((p) => [p.inisiatif, p.tujuan, p.target, p.pic, p.timeline]), 0.6, 1.5, 12.2, [3.6, 3.0, 2.4, 1.6, 1.6]);
+
+      sl = pptx.addSlide(); page++;
+      sl.background = { color: A };
+      sl.addText('Terima Kasih', { x: 0, y: 2.4, w: 13.333, h: 1.3, fontFace: F, fontSize: 60, bold: true, italic: true, color: 'FFFFFF', align: 'center' });
+      sl.addText('Disusun oleh PT Warna Emas Indonesia', { x: 0, y: 3.8, w: 13.333, h: 0.6, fontFace: F, fontSize: 20, color: 'FFFFFF', align: 'center' });
+      logos(sl, 4.8, 5.0);
+
+      await pptx.writeFile({ fileName: `Laporan ${M.brand} x WEI - ${M.periode}.pptx` });
+      msg('PPT sudah diunduh.');
+    } catch (e) {
+      msg(`PPT gagal dibuat: ${e.message || e}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // ---------- render ----------
   function render() {
     const state = readState();
     renderChrome(state);
+    document.body.classList.toggle('is-report', state.page === 'report');
     const page = $('#page'), b = B();
     document.title = `Affiliate ${b.name} · Dashboard Affiliate WEI`;
     if (S.error || !S.data) $('#tophead').innerHTML = `<h1 class="ptitle">Affiliate ${esc(b.name)}</h1>`;
@@ -2678,7 +3254,7 @@
     if (!(act && act.type === 'date' && act.closest('#filters'))) renderFilters(state, mo, i);
     for (const c of Object.values(S.charts)) c.destroy();
     S.charts = {};
-    const fn = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, rincian: pageRincian }[state.page];
+    const fn = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, rincian: pageRincian, report: pageReport }[state.page];
     const out = mo._broken && state.page !== 'produk' ? brokenMonth(mo)
       : w && mo._na.includes(w) && state.page !== 'produk' ? naWeek(mo, w) : fn(mo, i, w, state.sp);
     const [html, charts] = Array.isArray(out) ? out : [out, null];
@@ -3160,6 +3736,14 @@
       // sukses hanya kalau refresh ini sendiri berhasil dipakai (bukan ditebak dari teks catatan)
       if (S.brand === k && res === 'ok') note.textContent = 'Data sudah diperbarui.';
       else if (S.brand === k && res === 'ignored' && note.textContent === 'Memperbarui data…') note.textContent = '';
+    } else if (a === 'rpt-ai') {
+      rptAI();
+    } else if (a === 'rpt-pdf') {
+      rptPrint();
+    } else if (a === 'rpt-ppt') {
+      rptPpt(t);
+    } else if (a === 'rpt-reset') {
+      if (S.rpt) { delete RPT_ED[S.rpt.k]; render(); }
     } else if (a === 'dl-konten') {
       if (S.dl) downloadXlsx(S.dl.name, S.dl.rows);
     } else if (a === 'logout') {
@@ -3183,6 +3767,11 @@
     sp.delete('hal');
     history.replaceState(null, '', '#/' + page + (sp.toString() ? '?' + sp.toString() : ''));
   }
+  // teks report yang diedit (contenteditable) disimpan per brand/bulan/minggu, supaya tidak hilang saat render ulang
+  document.addEventListener('input', (e) => {
+    const el = e.target && e.target.closest ? e.target.closest('[data-ed]') : null;
+    if (el && S.rpt) (RPT_ED[S.rpt.k] || (RPT_ED[S.rpt.k] = {}))[el.dataset.ed] = el.textContent.replace(/\s+/g, ' ').trim();
+  });
   document.addEventListener('input', (e) => {
     const k = e.target.dataset && e.target.dataset.setInput;
     if (!k) return;
