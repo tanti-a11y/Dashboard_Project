@@ -24,7 +24,7 @@ import _auth  # noqa: E402
 ACTIVE_SEC = 300   # dianggap sedang aktif kalau terlihat dalam 5 menit terakhir
 HIST_MAX = 100     # riwayat per email
 BRANDS = {'cussons', 'npure', 'blood', 'hansaplast', 'picker'}
-PAGES = {'ringkasan', 'creator', 'produk', 'konten', 'report', 'rincian', ''}
+PAGES = {'ringkasan', 'creator', 'produk', 'konten', 'plan', 'report', 'rincian', ''}
 
 
 def store():

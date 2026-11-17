@@ -34,7 +34,7 @@ FIELDS = {
 PLAN_KEYS = ('inisiatif', 'tujuan', 'target', 'pic', 'timeline')
 
 PROMPT = """Kamu analis performa program affiliate TikTok Shop di agensi PT Warna Emas Indonesia (WEI).
-Tulis analisis untuk laporan {jenis} brand {brand}, periode {periode}, dalam Bahasa Indonesia yang ringkas dan profesional.
+Tulis analisis untuk laporan {jenis} brand {brand}, periode {periode}, dalam {bahasa} yang ringkas dan profesional.{catatan_bahasa}
 
 ATURAN:
 - Pakai HANYA angka dari DATA di bawah. Jangan mengarang angka, kampanye, penyebab, atau nama yang tidak ada di DATA.
@@ -125,7 +125,11 @@ class handler(BaseHTTPRequestHandler):
             return self._send(400, {'error': 'Permintaan tidak valid.'})
 
         meta = facts.get('meta') or {}
-        prompt = PROMPT.format(jenis=str(meta.get('jenis', 'bulanan'))[:20], brand=str(meta.get('brand', ''))[:40],
+        en = req.get('lang') == 'en'
+        prompt = PROMPT.format(bahasa='bahasa Inggris (English)' if en else 'Bahasa Indonesia',
+                               catatan_bahasa=(' Semua teks nilai JSON wajib berbahasa Inggris; kunci JSON tetap seperti contoh. '
+                                               'Format uang tetap Rp (mis. Rp1,2 mn / Rp350k).') if en else '',
+                               jenis=str(meta.get('jenis', 'bulanan'))[:20], brand=str(meta.get('brand', ''))[:40],
                                periode=str(meta.get('periode', ''))[:60],
                                data=json.dumps(facts, ensure_ascii=False, separators=(',', ':')))
         models = [m for m in [os.environ.get('GEMMA_MODEL', '').strip()] if m] + DEFAULT_MODELS

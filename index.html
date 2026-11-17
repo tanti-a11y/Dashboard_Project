@@ -585,6 +585,17 @@
     .rpt *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   }
 
+  /* ---------- peta creator & Proyeksi/Plan (user 17 Nov 2026) ---------- */
+  .segs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+  .seg{border:1px solid var(--line);border-top:4px solid var(--sc,var(--ink));border-radius:8px;padding:12px 14px;background:var(--panel)}
+  .seg-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px} .seg-h b{font-size:15px} .seg-h span{font-size:12px;color:var(--muted)}
+  .seg-d{margin:2px 0 8px;color:var(--ink2);font-size:13px}
+  .seg-m{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:700}
+  .seg-a,.seg-n{margin:8px 0 0;font-size:12.5px;color:var(--ink2)}
+  @media (max-width:1280px){.segs{grid-template-columns:repeat(2,minmax(0,1fr))}} @media (max-width:640px){.segs{grid-template-columns:minmax(0,1fr)}}
+  .pcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0}
+  .pcard{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--panel)}
+  .pcard small{display:block;color:var(--muted);font-size:12px;margin-top:2px} .pcard b{display:block;font-size:21px;margin:2px 0 4px}
   /* ---------- tema brand, Tim Data Analyst, bahasa, pengguna aktif (user 17 Nov 2026) ---------- */
   body.branded #app main{background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 14%,#fff) 0,color-mix(in srgb,var(--brand) 6%,var(--bg)) 380px,var(--bg) 900px)}
   body.branded .topbar{background:var(--side-bg)}
@@ -717,6 +728,7 @@
     creator: 'Creator',
     produk: 'Produk',
     konten: 'Konten',
+    plan: 'Proyeksi & Plan',
     report: 'Report',
   };
   const ROUTES = { ...PAGES, rincian: 'Rincian target' };  // rincian tidak tampil di sidebar
@@ -724,6 +736,8 @@
   const Z15 = Array(15).fill(0), Z5 = Array(5).fill(0);
   // brand yang bisa dipilih; server juga punya daftar tetap (api/data.py BRANDS). ready=false -> belum ada angka
   // nama sheet/tab sengaja tidak di sini: datang dari /api/data (S.data.sheet / .tab) setelah login
+  // bahasa tampilan dibaca sedini mungkin (format angka & grafik); terjemahan teks ada di blok "bahasa" di bawah
+  const UI_EN = (() => { try { return localStorage.getItem('dash-lang') === 'en'; } catch (e) { return false; } })();
   const BRANDS = {
     cussons: { name: 'PZ Cussons', logo: 'logo-cussons.webp', w: 237, h: 167, logoH: '112px', accent: '#e31b23', ready: true,
       pal: { chart: '#b3151c', ls: '#f2777b', sv: '#e31b23', sl: '#a3a3a3', inv: '#3d0709' } },
@@ -752,9 +766,9 @@
   function rp(v) {
     if (v == null) return '-';
     const a = Math.abs(v), s = v < 0 ? '-' : '';
-    if (a >= 1e9) return s + 'Rp' + nf1.format(a / 1e9) + ' M';
-    if (a >= 1e6) return s + 'Rp' + nf1.format(a / 1e6) + ' jt';
-    if (a >= 1e3) return s + 'Rp' + nf1.format(a / 1e3) + ' rb';
+    if (a >= 1e9) return s + 'Rp' + nf1.format(a / 1e9) + (UI_EN ? ' bn' : ' M');
+    if (a >= 1e6) return s + 'Rp' + nf1.format(a / 1e6) + (UI_EN ? ' mn' : ' jt');
+    if (a >= 1e3) return s + 'Rp' + nf1.format(a / 1e3) + (UI_EN ? 'k' : ' rb');
     return s + 'Rp' + nf0.format(a);
   }
   const pct = (x) => (x == null || !isFinite(x) ? '-' : nf1.format(x * 100) + '%');
@@ -1331,6 +1345,15 @@
   function chart(id, cfg) {
     if (S.charts[id]) S.charts[id].destroy();
     const el = document.getElementById(id);
+    if (UI_EN) {  // label grafik ada di canvas, bukan teks halaman: diterjemahkan di sini
+      const d = cfg.data || {};
+      if (d.labels) d.labels = d.labels.map((l) => (typeof l === 'string' ? trText(l) : l));
+      (d.datasets || []).forEach((x) => { if (typeof x.label === 'string') x.label = trText(x.label); });
+      const cb = cfg.options && cfg.options.plugins && cfg.options.plugins.tooltip && cfg.options.plugins.tooltip.callbacks;
+      if (cb) for (const k of ['title', 'label', 'footer', 'afterLabel', 'beforeLabel']) if (typeof cb[k] === 'function' && !cb[k]._tr) {
+        const f = cb[k]; cb[k] = (...a) => { const r = f(...a); return Array.isArray(r) ? r.map(trText) : trText(r); }; cb[k]._tr = 1;
+      }
+    }
     if (el && window.Chart) S.charts[id] = new Chart(el, cfg);
     else if (el) (el.closest('.chartbox') || el.parentNode).innerHTML = '<p class="muted" role="status" style="padding:12px 0">Grafik gagal dimuat (pustaka grafik tidak terunduh). Angka dan tabel lain di halaman ini tetap tersedia; coba muat ulang halaman.</p>';
   }
@@ -1417,7 +1440,7 @@
   }
 
   function renderFilters(state, mo, i) {
-    const w = weekParam(state.sp, mo, state.page);
+    const w = state.page === 'plan' ? 0 : weekParam(state.sp, mo, state.page);
     const weekDisabled = state.page === 'produk' && !mo._pWeeks.length;
     const months = S.data.months.map((m) =>
       `<button type="button" class="chip" data-set="bulan" data-val="${m.key}" aria-pressed="${m.key === mo.key}" aria-label="${esc(m.label)}">${esc(m.short)}</button>`).join('');
@@ -1474,6 +1497,8 @@
         Object.entries(TARGET_KIND).filter(([v]) => !(noLive() && v === 'live')).map(([v, t]) =>
           `<button type="button" class="chip" data-set="target" data-val="${v}" aria-pressed="${kindOf(sp) === v}">${t}</button>`).join('')
       }</div></div></div>`;
+    } else if (state.page === 'plan') {
+      extra = planInputs(mo, sp);
     } else if (state.page === 'konten') {
       extra = `<div class="frow pf">${noLive() ? '' : `<div class="fgroup"><span class="flabel">Jenis</span><div class="chips">${
         [['', 'Semua'], ['sv', 'Video SV'], ['live', 'Sesi live']].map(([v, t]) =>
@@ -1485,8 +1510,8 @@
     $('#filters').innerHTML = `
       <div class="frow">
         <div class="fgroup"><span class="flabel">Bulan</span><div class="chips" role="group" aria-label="Bulan">${months}</div></div>
-        <span class="fsep" aria-hidden="true"></span>
-        <div class="fgroup"><span class="flabel">Minggu</span><div class="chips" role="group" aria-label="Minggu">${weeks}</div></div>
+        ${state.page === 'plan' ? '' : `<span class="fsep" aria-hidden="true"></span>
+        <div class="fgroup"><span class="flabel">Minggu</span><div class="chips" role="group" aria-label="Minggu">${weeks}</div></div>`}
         ${weekDisabled ? '<span class="fnote">Data produk tersedia per bulan</span>' : ''}
       </div>
       ${dateRow}${extra}`;
@@ -2089,6 +2114,240 @@
   }
 
   // ---------- halaman: Creator ----------
+  // ---------- segmentasi creator: konten vs GMV (peta di tab Creator + dasar daftar "siapa di-push" di Proyeksi & Plan; user 17 Nov 2026) ----------
+  // Sumbu X = jumlah konten (video + live), sumbu Y = GMV di periode yang sama. Garis pemisah = median creator aktif
+  // (median konten creator yang posting, median GMV creator yang ber-GMV), jadi kuadran selalu relatif terhadap brand itu sendiri.
+  const median = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const SEG = {
+    bintang: { t: 'Bintang', d: 'Konten banyak, GMV tinggi', c: '--good', act: 'Pertahankan dan jaga agar tidak berhenti.' },
+    efisien: { t: 'Efisien', d: 'Konten sedikit, GMV tinggi', c: '--ls', act: 'Dorong tambah frekuensi posting.' },
+    boros: { t: 'Perlu coaching', d: 'Konten banyak, GMV rendah', c: '--warn', act: 'Perbaiki kualitas konten dan pilihan produk.' },
+    pasif: { t: 'Potensi rendah', d: 'Konten dan GMV sama-sama rendah', c: '--muted', act: 'Aktifkan atau evaluasi, cek kenapa belum jalan.' },
+  };
+  const quantile = (a, q) => { if (!a.length) return 0; const t = a.slice().sort((x, y) => x - y), k = (t.length - 1) * q, f = Math.floor(k); return t[f] + (t[Math.min(t.length - 1, f + 1)] - t[f]) * (k - f); };
+  const hexA = (c, a) => (/^#[0-9a-f]{6}$/i.test(c) ? c + Math.round(a * 255).toString(16).padStart(2, '0') : c);
+  const hash01 = (s) => { let h = 0; for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) >>> 0; return (h % 1000) / 1000; };
+  function segmentRows(rows) {
+    const known = rows.filter((r) => r.status !== 'tak-tahu');  // status posting belum diketahui: tidak dipetakan (0 konten belum tentu 0)
+    const xs = known.filter((r) => r.konten > 0).map((r) => r.konten), ys = known.filter((r) => r.gmv > 0).map((r) => r.gmv);
+    if (!xs.length || !ys.length) return null;
+    const gp = known.filter((r) => r.konten > 0 && r.gmv > 0).map((r) => r.gmv / r.konten);
+    const xT = median(xs), yT = median(ys);
+    const segOf = (r) => (r.konten >= xT ? (r.gmv >= yT ? 'bintang' : 'boros') : (r.gmv >= yT ? 'efisien' : 'pasif'));
+    const act = known.filter((r) => r.konten > 0 || r.gmv > 0).map((r) => ({ r, seg: segOf(r) }));
+    return { act, xT, yT, medGpk: median(gp), segOf, idle: known.length - act.length, unknown: rows.length - known.length };
+  }
+  function scatterModel(P, per, sp) {
+    const head = (inner) => `<section class="q"><h2>Peta creator: konten vs GMV${info('Satu titik = satu creator. Sumbu X = jumlah konten (video + live) di periode ini, sumbu Y = GMV. Garis putus-putus = median creator aktif (median konten creator yang posting, median GMV creator yang ber-GMV). Klik titik untuk menyaring tabel ke creator itu.')}</h2>${inner}</section>`;
+    const noData = P.vid == null && P.live == null;
+    const M = noData ? null : segmentRows(P.rows);
+    if (!M) return { html: head(`<p class="muted">${noData ? 'Rincian konten (video/live) di sheet tidak terbaca, jadi peta konten vs GMV belum bisa dibuat.' : 'Belum cukup creator yang posting dan ber-GMV di periode ini untuk dipetakan.'}</p>`), draw() {} };
+    const log = sp.get('skala') !== 'lin';  // log = default: GMV creator sangat timpang, skala linear menumpuk titik di dasar
+    const tot = sum(M.act.map(({ r }) => r.gmv));
+    const groups = Object.keys(SEG).map((k) => {
+      const m = M.act.filter((x) => x.seg === k).map((x) => x.r).sort((a, b) => b.gmv - a.gmv);
+      const g = sum(m.map((r) => r.gmv)), kn = sum(m.map((r) => r.konten));
+      return { k, m, n: m.length, gmv: g, share: tot ? g / tot : 0, gpk: kn ? g / kn : null };
+    });
+    const hidden = log ? M.act.filter(({ r }) => r.gmv <= 0).length : 0;
+    const scaleChips = [['lin', 'Linear'], ['', 'Log']].map(([v, t]) => `<button type="button" class="chip" data-set="skala" data-val="${v}" aria-pressed="${(log ? '' : 'lin') === v}">${t}</button>`).join('');
+    const cards = groups.map((g) => `<div class="seg" style="--sc:var(${SEG[g.k].c})"><div class="seg-h"><b>${SEG[g.k].t}</b><span>${int(g.n)} creator</span></div>
+      <p class="seg-d">${SEG[g.k].d}</p>
+      <div class="seg-m"><span>${pct(g.share)} dari GMV</span><span>${g.gpk != null ? rp(g.gpk) + ' / konten' : '-'}</span></div>
+      <p class="seg-a"><b>Langkah:</b> ${SEG[g.k].act}</p>
+      ${g.m.length ? `<p class="seg-n">${g.m.slice(0, 3).map((r) => `<a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a>`).join(', ')}</p>` : ''}</div>`).join('');
+    const html = head(`<p class="cap">${esc(per)} · ${int(M.act.length)} creator aktif · garis putus-putus: median ${int(Math.round(M.xT * 10) / 10)} konten dan ${rp(M.yT)} GMV${M.idle ? ` · ${int(M.idle)} creator belum posting dan belum ada GMV tidak digambar` : ''}${M.unknown ? ` · ${int(M.unknown)} creator status posting belum diketahui tidak digambar` : ''}</p>
+      <div class="fgroup" style="margin:8px 0"><span class="flabel">Skala GMV</span><div class="chips" role="group" aria-label="Skala GMV">${scaleChips}</div></div>
+      ${legendHTML(Object.values(SEG).map((s) => [s.c, s.t]))}
+      <div class="chartbox tall"><canvas id="ch-scat" role="img" aria-label="Peta creator, konten melawan GMV"></canvas></div>
+      ${hidden ? `<p class="cap">${int(hidden)} creator ber-GMV Rp0 tidak tampil di skala log.</p>` : ''}
+      <div class="segs">${cards}</div>`);
+    return {
+      html,
+      draw(pick) {
+        const muted = css('--muted'), line = css('--line'), font = '12px "Helvetica Neue",Helvetica,Arial,sans-serif';
+        const o = baseOptions(rp);
+        o.interaction = { mode: 'nearest', intersect: true };
+        o.onClick = (e, els, ch) => { if (els.length) pick(ch.data.datasets[els[0].datasetIndex].data[els[0].index].u); };
+        o.onHover = (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
+        o.scales = {
+          x: { type: 'linear', min: -0.6, title: { display: true, text: trText('Jumlah konten (video + live)'), color: muted }, grid: { color: line }, border: { display: false },
+            ticks: { color: muted, callback: (v) => (v >= 0 && Number.isInteger(v) ? int(v) : '') } },
+          y: { type: log ? 'logarithmic' : 'linear', min: log ? undefined : 0, title: { display: true, text: trText('GMV (Rp)'), color: muted }, grid: { color: line }, border: { display: false },
+            ticks: { color: muted, callback: (v) => { if (!log) return rp(v); const m = v / 10 ** Math.floor(Math.log10(v)); return m === 1 || m === 5 ? rp(v) : ''; } } },
+        };
+        o.plugins.tooltip.callbacks = {
+          title: (it) => it[0].raw.u,
+          label: (c) => { const p = c.raw; return [` ${SEG[p.seg].t}`, ` ${int(p.k)} konten · ${rpFull(p.g)}`, ` ${p.k ? rp(p.g / p.k) + ' per konten' : 'belum ada konten'}`]; },
+        };
+        const quad = { id: 'quad', beforeDatasetsDraw(c) {
+          const { ctx, chartArea: a, scales: { x, y } } = c, px = x.getPixelForValue(M.xT), py = y.getPixelForValue(M.yT);
+          ctx.save(); ctx.strokeStyle = muted; ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
+          if (px > a.left && px < a.right) { ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke(); }
+          if (py > a.top && py < a.bottom) { ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke(); }
+          ctx.setLineDash([]); ctx.fillStyle = muted; ctx.font = '700 ' + font; ctx.lineWidth = 3; ctx.strokeStyle = css('--panel'); ctx.lineJoin = 'round';
+          ctx.textAlign = 'right'; ctx.strokeText(trText(SEG.bintang.t), a.right - 8, a.top + 16); ctx.fillText(trText(SEG.bintang.t), a.right - 8, a.top + 16); ctx.strokeText(trText(SEG.boros.t), a.right - 8, a.bottom - 8); ctx.fillText(trText(SEG.boros.t), a.right - 8, a.bottom - 8);
+          ctx.textAlign = 'left'; ctx.strokeText(trText(SEG.efisien.t), a.left + 8, a.top + 16); ctx.fillText(trText(SEG.efisien.t), a.left + 8, a.top + 16); ctx.strokeText(trText(SEG.pasif.t), a.left + 8, a.bottom - 8); ctx.fillText(trText(SEG.pasif.t), a.left + 8, a.bottom - 8);
+          ctx.restore(); } };
+        const datasets = groups.map((g) => {
+          const col = css(SEG[g.k].c);
+          return { label: SEG[g.k].t, backgroundColor: hexA(col, 0.72), borderColor: col, borderWidth: 1, pointRadius: 4.5, pointHoverRadius: 7,
+            data: g.m.filter((r) => !log || r.gmv > 0).map((r) => ({ x: r.konten + (hash01(r.u) - 0.5) * 0.5, y: r.gmv, u: r.u, k: r.konten, g: r.gmv, seg: g.k })) };
+        });
+        chart('ch-scat', { type: 'scatter', plugins: [quad], data: { datasets }, options: o });
+      },
+    };
+  }
+
+  // ---------- halaman: Proyeksi & Plan (user 17 Nov 2026) ----------
+  // 1) Landing: di mana bulan ini akan mendarat kalau laju sekarang berlanjut (pace rata-rata, dan pace 7 hari terakhir kalau ada data harian).
+  // 2) Plan bulan depan: berapa yang harus ditambah dan creator mana yang didorong. Potensi tiap creator = ESTIMASI dari pola konten vs GMV-nya
+  //    sendiri dikali "asumsi realisasi" (25/50/75%, bisa diubah), bukan janji. Target bulan depan default = target bulan ini, bisa diisi sendiri.
+  const PLAN_FK = [0.25, 0.5, 0.75];
+  const PLAN_TYPE = { reaktif: 'Aktifkan lagi', efisien: 'Naikkan posting', coaching: 'Coaching konten' };
+  const nextKeyOf = (key) => { const [y, m] = key.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
+  const daysInKey = (key) => { const [y, m] = key.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+  function planInputs(mo, sp) {
+    const fk = PLAN_FK.includes(Number(sp.get('fk'))) ? Number(sp.get('fk')) : 0.5;
+    const t = Number(sp.get('tgt'));
+    const def = mo.target.gmv ? Math.round(mo.target.gmv / 1e6) : '';
+    return `<div class="frow pf"><div class="fgroup"><span class="flabel">Target ${esc(monthName(nextKeyOf(mo.key)))} (Rp juta)</span>
+        <label class="sr" for="f-tgt">Target bulan depan dalam Rp juta</label>
+        <input id="f-tgt" class="field" type="number" min="0" step="1" inputmode="numeric" placeholder="${def || 'isi target'}" value="${t > 0 ? t : ''}" data-set-input="tgt" style="width:140px"></div>
+        <span class="fsep" aria-hidden="true"></span>
+        <div class="fgroup"><span class="flabel">Asumsi realisasi</span><div class="chips" role="group" aria-label="Asumsi realisasi">${
+          PLAN_FK.map((v) => `<button type="button" class="chip" data-set="fk" data-val="${v === 0.5 ? '' : v}" aria-pressed="${fk === v}">${v * 100}%</button>`).join('')}</div></div>
+        <span class="fnote">Kosong = pakai target bulan ini${def ? ` (Rp${int(def)} jt)` : ''}. Asumsi = berapa persen dari potensi creator yang dianggap tercapai.</span></div>`;
+  }
+  function pagePlan(mo, i, w, sp) {
+    const P = periodSummary(mo, 0), dim = mo._dim, nl = noLive();
+    const lastWk = mo._last ? weekByN(mo, mo._last) : null;
+    const lastDay = mo._complete ? dim : Math.min(dim, mo._dLast || (lastWk ? lastWk.to : 0));
+    if (!lastDay || !P.rows.length) return `${warningBanner(mo)}<div class="state"><p>Belum ada data di ${esc(mo.label)} untuk diproyeksikan.</p></div>`;
+    const gmv = P.gmv, tG = mo.target.gmv || null, remain = dim - lastDay, bln = mo.label.split(' ')[0];
+    const scale = mo._complete ? 1 : dim / lastDay;
+    const daily = mo._dTot ? mo._dTot.map((t) => t[0] + t[1] + t[2]) : null;
+    const avg = gmv / lastDay, recent = daily && lastDay >= 7 ? sum(daily.slice(lastDay - 7, lastDay)) / 7 : null;
+    const landAvg = mo._complete ? gmv : gmv + avg * remain;
+    const landRecent = !mo._complete && recent != null ? gmv + recent * remain : null;
+    const need = tG && remain > 0 ? Math.max(0, tG - gmv) / remain : null;
+
+    // ---- 1) landing bulan ini ----
+    const card = (lab, val, sub, ratio) => `<div class="pcard"><small>${lab}</small><b>${val}</b>${ratio != null ? statusTag(ratio) : ''}${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const cards = [
+      card(mo._complete ? 'Realisasi akhir bulan' : `Realisasi s.d. ${lastDay} ${esc(bln)}`, rpFull(gmv), tG ? `Target bulan ${rpFull(tG)}` : 'Sheet belum punya target GMV bulan ini', tG ? gmv / tG : null),
+      !mo._complete && card('Landing: pace rata-rata', rpFull(landAvg), `${rpFull(avg)} per hari × ${dim} hari`, tG ? landAvg / tG : null),
+      landRecent != null && card('Landing: pace 7 hari terakhir', rpFull(landRecent), `${rpFull(recent)} per hari (7 hari terakhir)`, tG ? landRecent / tG : null),
+      need != null && card('GMV harian yang dibutuhkan', rpFull(need), `${remain} hari tersisa · ${avg > 0 ? (need / avg).toFixed(1).replace('.', ',') + '× rata-rata sekarang' : ''}`, null),
+    ].filter(Boolean).join('');
+    const gapTxt = !mo._complete && tG
+      ? (landAvg >= tG ? `Kalau laju sekarang berlanjut, ${esc(bln)} mendarat di ${rpFull(landAvg)} (${pct(landAvg / tG)} dari target), sudah di atas target.`
+        : `Kalau laju sekarang berlanjut, ${esc(bln)} mendarat di ${rpFull(landAvg)} (${pct(landAvg / tG)} dari target), kurang ${rpFull(tG - landAvg)}.`) : '';
+    // KPI konten: landing linear dari angka resmi bulan berjalan
+    const kpiRows = [['Video SV', mo._sv, mo.target.sv], !nl && ['Sesi live', mo._ls, mo.target.ls]].filter((r) => r && r[1] != null)
+      .map(([n, v, t]) => { const land = v * scale; return `<tr><td>${n}</td><td class="n">${int(v)}</td><td class="n">${t ? int(t) : '-'}</td><td class="n">${int(Math.round(land))}</td><td>${t ? statusTag(land / t) : '<span class="muted">Belum ada target</span>'}</td></tr>`; }).join('');
+    const kpiTbl = kpiRows ? `<div class="tablewrap" style="margin-top:12px"><table><caption class="sr">Landing KPI konten</caption><thead><tr><th>KPI</th><th class="n">Realisasi</th><th class="n">Target bulan</th><th class="n">${mo._complete ? 'Akhir bulan' : 'Landing'}</th><th>Status landing</th></tr></thead><tbody>${kpiRows}</tbody></table></div>` : '';
+    const land = `<section class="q"><h2>Proyeksi landing ${esc(mo.label)}${info('Landing = perkiraan GMV di akhir bulan. Pace rata-rata = GMV per hari sejauh ini × jumlah hari bulan. Pace 7 hari terakhir memakai rata-rata 7 hari terbaru (butuh data harian), jadi lebih peka terhadap tren naik atau turun terbaru. Ini perkiraan linear, bukan jaminan.')}</h2>
+      <p class="cap">${mo._complete ? `Bulan sudah selesai (1–${dim} ${esc(bln)}).` : `Data s.d. ${lastDay} ${esc(bln)}, sisa ${remain} hari.`} ${gapTxt}</p>
+      <div class="pcards">${cards}</div>
+      ${mo._complete ? '' : '<div class="chartbox"><canvas id="ch-plan" role="img" aria-label="GMV kumulatif, proyeksi, dan target"></canvas></div>'}
+      ${kpiTbl}</section>`;
+
+    // ---- 2) plan bulan depan ----
+    const nKey = nextKeyOf(mo.key), nName = monthName(nKey), nDim = daysInKey(nKey);
+    const fk = PLAN_FK.includes(Number(sp.get('fk'))) ? Number(sp.get('fk')) : 0.5;
+    const tIn = Number(sp.get('tgt')) > 0 ? Number(sp.get('tgt')) * 1e6 : null, nTarget = tIn || tG;
+    const base = landAvg, gap = nTarget ? Math.max(0, nTarget - base) : null;
+    const seg = segmentRows(P.rows), prev = prevMonth(i), prevMap = prev && !prev._broken ? new Map(periodSummary(prev, 0).rows.map((r) => [r.u.toLowerCase(), r])) : null;
+    const cands = [];
+    const p75 = seg ? quantile(P.rows.filter((r) => r.gmv > 0).map((r) => r.gmv), 0.75) * scale : 0;  // batas wajar target dorongan: tidak melampaui creator papan atas
+    const inRoster = new Set(P.rows.map((r) => r.u.toLowerCase()));
+    if (seg) for (const r of P.rows) {
+      if (r.status === 'tak-tahu') continue;
+      const gM = r.gmv * scale, kM = r.konten * scale, old = prevMap && prevMap.get(r.u.toLowerCase()), oldG = old ? old.gmv : 0;
+      let type, up, goal, act;
+      if (oldG > 0 && gM < 0.5 * oldG) {
+        type = 'reaktif'; up = (oldG - gM) * fk; goal = oldG;
+        act = `Hubungi dan aktifkan lagi: ${rp(oldG)} bulan lalu, ${rp(gM)} bulan ini.`;
+      } else if (r.konten > 0 && r.gmv / r.konten < seg.medGpk) {
+        type = 'coaching'; goal = Math.min(gM + (seg.medGpk - r.gmv / r.konten) * kM, Math.max(gM, p75)); up = (goal - gM) * fk;
+        act = `Coaching konten dan pilihan produk: ${int(Math.round(kM))} konten sebulan, GMV per konten ${rp(r.gmv / r.konten)} (median ${rp(seg.medGpk)}).`;
+      } else if (r.konten < seg.xT && r.gmv > 0) {
+        const g = r.konten > 0 ? r.gmv / r.konten : seg.medGpk, add = (seg.xT - r.konten) * scale;
+        type = 'efisien'; goal = Math.min(gM + add * g, Math.max(gM, p75)); up = (goal - gM) * fk;
+        act = `Naikkan posting dari ${int(Math.round(kM))} ke ${int(Math.round(seg.xT * scale))} konten sebulan.`;
+      } else continue;
+      if (up > 0) cands.push({ r, type, up, goal, act, gM, kM });
+    }
+    // creator yang punya GMV bulan lalu tapi sudah tidak ada di roster bulan ini: kandidat diaktifkan kembali (masuk roster lagi)
+    if (seg && prevMap) for (const [key, o] of prevMap) {
+      if (inRoster.has(key) || !(o.gmv > 0)) continue;
+      cands.push({ r: { u: o.u }, type: 'reaktif', up: o.gmv * fk, goal: o.gmv, gM: 0, kM: 0, out: true,
+        act: `Tidak di roster ${esc(bln)}: ${rp(o.gmv)} bulan lalu. Masukkan kembali dan aktifkan.` });
+    }
+    cands.sort((a, b) => b.up - a.up);
+    const potTotal = sum(cands.map((c) => c.up));
+    let picks = [], cum = 0;
+    if (gap > 0) { for (const c of cands) { if (cum >= gap) break; picks.push(c); cum += c.up; } } else picks = cands.slice(0, 10);
+    const short = gap > 0 ? Math.max(0, gap - potTotal) : 0;
+    const medG = seg ? seg.yT * scale : null, newN = short > 0 && medG ? Math.ceil(short / (medG * fk)) : 0;
+    const top3 = P.rows.slice().sort((a, b) => b.gmv - a.gmv).slice(0, 3), top3Share = gmv ? sum(top3.map((r) => r.gmv)) / gmv : 0;
+    const wk = nTarget ? nTarget / nDim * 7 : null, perDay = nTarget ? nTarget / nDim : null;
+    const needCreators = nTarget && P.berGmv && gmv > 0 ? Math.ceil(nTarget / (gmv * scale / P.berGmv)) : null;
+    const sumCards = [
+      card(`Target ${esc(nName)}`, nTarget ? rpFull(nTarget) : '-', tIn ? 'Diisi manual' : tG ? 'Sama dengan target bulan ini' : 'Isi target di kotak atas', null),
+      card(`Dasar (landing ${esc(bln)})`, rpFull(base), mo._complete ? 'Realisasi bulan itu' : 'Pace rata-rata', null),
+      nTarget && card('Selisih yang harus ditambah', gap > 0 ? rpFull(gap) : 'Sudah di atas target', base > 0 && gap > 0 ? `+${pct(gap / base)} dari dasar` : 'Fokus pertahankan', null),
+      wk && card('Ritme per minggu', rpFull(wk), `${rpFull(perDay)} per hari · ${nDim} hari`, null),
+    ].filter(Boolean).join('');
+    const cumTxt = [];
+    let run = 0;
+    const SHOWN = 30, rowsH = picks.slice(0, SHOWN).map((c, k) => {
+      run += c.up;
+      return `<tr><td class="n">${k + 1}</td><td><a href="${hrefFor('creator', { q: c.r.u })}">${esc(c.r.u)}</a><br><span class="tag">${PLAN_TYPE[c.type]}</span>${c.out ? ' <span class="muted">(tidak di roster)</span>' : ''}</td>
+        <td>${c.act}</td><td class="n">${c.out ? '-' : int(Math.round(c.kM))}</td><td class="n">${rpFull(c.gM)}</td><td class="n">${rpFull(c.goal)}</td><td class="n"><b>+${rpFull(c.up)}</b></td>
+        <td class="n">${gap > 0 ? pct(Math.min(1, run / gap)) : '-'}</td></tr>`;
+    }).join('');
+    const verdict = !nTarget ? 'Isi target bulan depan di kotak atas untuk melihat creator yang perlu didorong.'
+      : gap === 0 ? `Landing ${esc(bln)} sudah di atas target ${esc(nName)}. Prioritas: jaga creator utama dan dorong yang masih punya ruang tumbuh.`
+      : !seg ? 'Belum cukup creator yang posting dan ber-GMV untuk menyusun rekomendasi.'
+      : picks.length && cum >= gap ? `${int(picks.length)} creator di bawah ini cukup untuk menutup selisih ${rpFull(gap)} (dengan asumsi ${fk * 100}% dari potensi tercapai).`
+      : `Seluruh potensi creator yang ada (${int(cands.length)} creator, ${rpFull(potTotal)}) belum menutup selisih ${rpFull(gap)}. Masih kurang ${rpFull(short)}${newN ? `, setara ± ${int(newN)} creator baru ber-GMV` : ''}.`;
+    const plan = `<section class="q"><h2>Plan ${esc(nName)}: siapa yang di-push${info('Potensi tiap creator dihitung dari pola konten dan GMV-nya sendiri: (1) Aktifkan lagi = GMV bulan lalu yang hilang; (2) Naikkan posting = tambah konten sampai median creator aktif, dengan GMV per konten miliknya; (3) Coaching = naikkan GMV per konten ke median. Semua dikalikan asumsi realisasi. Ini estimasi untuk prioritas, bukan target resmi.')}</h2>
+      <p class="cap">${verdict}</p>
+      <div class="pcards">${sumCards}</div>
+      ${tG || tIn ? '' : ''}
+      ${picks.length ? `<div class="tablewrap"><table><caption class="sr">Creator yang perlu didorong</caption><thead><tr><th class="n">#</th><th>Creator</th><th>Langkah</th><th class="n">Konten/bln (setara)</th><th class="n">GMV/bln (setara)</th><th class="n">Target dorongan</th><th class="n">Kontribusi ke plan</th><th class="n">Kumulatif</th></tr></thead><tbody>${rowsH}</tbody></table></div>
+      <p class="cap">Konten dan GMV "setara" = angka ${esc(bln)}${mo._complete ? '' : ` dikali ${dim}/${lastDay} (diproyeksikan ke sebulan penuh)`}. Kontribusi ke plan = potensi × asumsi ${fk * 100}%. Kumulatif = porsi selisih yang tertutup sampai baris itu. Target dorongan dibatasi sampai level creator papan atas (persentil 75), supaya tidak mengandalkan lonjakan yang tidak realistis.${picks.length > SHOWN ? ` Ada ${int(picks.length - SHOWN)} creator lain dengan total kontribusi ${rpFull(sum(picks.slice(SHOWN).map((c) => c.up)))}.` : ''}</p>` : ''}
+      <div class="mvgrid c2" style="margin-top:14px">
+        <div><h3>Jaga creator utama</h3><p class="cap">3 creator teratas menyumbang ${pct(top3Share)} dari GMV ${esc(bln)}${top3Share >= 0.4 ? ', konsentrasinya tinggi: kalau salah satu berhenti, target bulan depan ikut goyah.' : '.'}</p>
+          <ol class="rank mv">${top3.map((r) => `<li><span class="who"><a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a></span><span class="num">${rp(r.gmv * scale)}</span></li>`).join('')}</ol></div>
+        <div><h3>Kebutuhan creator aktif</h3><p class="cap">${needCreators ? `Dengan rata-rata ${rp(gmv * scale / P.berGmv)} per creator ber-GMV (sekarang ${int(P.berGmv)} creator), target ${esc(nName)} butuh ± ${int(needCreators)} creator ber-GMV.` : 'Belum bisa dihitung.'}</p>
+          ${mo.target.creator ? `<p class="cap">Target akuisisi creator di sheet: ${int(mo.target.creator)}${mo.official.acquire == null ? '' : `, tercapai ${int(mo.official.acquire)}`}.</p>` : ''}</div></div>
+    </section>`;
+
+    const charts = () => {
+      if (mo._complete) return;
+      const pts = daily ? daily.slice(0, lastDay).map((v, k) => [k + 1, v]) : mo._wk.filter((x) => x.total != null && x.n <= (mo._last || 0)).map((x) => [Math.min(x.to, lastDay), x.total]);
+      let c = 0;
+      const act = [{ x: 0, y: 0 }, ...pts.map(([d, v]) => ({ x: d, y: (c += v) }))];
+      const last = act[act.length - 1], o = baseOptions(rp);
+      o.interaction = { mode: 'nearest', axis: 'x', intersect: false };
+      o.scales = {
+        x: { type: 'linear', min: 0, max: dim, title: { display: true, text: trText(`Tanggal (${bln})`), color: css('--muted') }, grid: { display: false }, ticks: { color: css('--muted'), stepSize: dim > 28 ? 5 : 4 } },
+        y: { min: 0, ticks: { color: css('--muted'), callback: (v) => rp(v) }, grid: { color: css('--line') }, border: { display: false } },
+      };
+      o.plugins.legend = { display: true, position: 'bottom', labels: { color: css('--ink2'), usePointStyle: true, boxWidth: 8 } };
+      o.plugins.tooltip.callbacks = { title: (it) => `${int(it[0].parsed.x)} ${bln}`, label: (ctx) => ` ${ctx.dataset.label}: ${rpFull(ctx.parsed.y)}` };
+      const ds = [{ label: 'Realisasi kumulatif', data: act, borderColor: css('--chart'), backgroundColor: css('--chart'), borderWidth: 2.5, pointRadius: 0, tension: 0 },
+        { label: 'Proyeksi pace rata-rata', data: [last, { x: dim, y: landAvg }], borderColor: css('--sv'), borderDash: [6, 4], borderWidth: 2, pointRadius: [0, 4] }];
+      if (landRecent != null) ds.push({ label: 'Proyeksi pace 7 hari terakhir', data: [last, { x: dim, y: landRecent }], borderColor: css('--sl'), borderDash: [2, 4], borderWidth: 2, pointRadius: [0, 4] });
+      if (tG) ds.push({ label: 'Target bulan', data: [{ x: 0, y: tG }, { x: dim, y: tG }], borderColor: css('--ink2'), borderDash: [8, 4], borderWidth: 1.5, pointRadius: 0 });
+      chart('ch-plan', { type: 'line', data: { datasets: ds }, options: o });
+    };
+    return [`${warningBanner(mo)}${land}${plan}`, charts];
+  }
+
   function pageCreator(mo, i, w, sp) {
     // rentang tanggal bebas + pembanding (bulan dengan data harian, user 21 Okt 2026); selain itu per minggu seperti dulu
     const R = creatorRange(mo, w, sp);
@@ -2116,6 +2375,7 @@
 
     const per = R ? rangeText(R.a, R.b) : w ? weekByN(mo, w).label : (mo._complete ? 'sebulan' : 's.d. W' + mo._last);
     const perP = R ? rangeText(R.pa, R.pb) : '';
+    const sc = scatterModel(P, per, sp);  // peta konten vs GMV (user 17 Nov 2026)
     // grafik: ikut periode saja (bukan filter tabel), supaya Top 10 selalu yang benar-benar teratas
     const nl = noLive();
     const TOP_LABEL = { gmv: 'GMV total', sv: 'GMV SV', ls: 'GMV LS', vid: 'Jumlah video', ...(nl ? {} : { live: 'Jumlah live' }) };
@@ -2222,6 +2482,7 @@
         ${[...STATUS_KEYS, ...(P.takTahu ? ['tak-tahu'] : [])]
           .map((k) => statBtn(k, { 'post-gmv': P.postGmv, 'tanpa-gmv': P.tanpaGmv, 'gmv-tanpa-posting': P.gmvNoPost, belum: P.belum, 'tak-tahu': P.takTahu }[k], STATUS_LABEL[k])).join('')}
       </div>
+      ${sc.html}
       ${donut}
       ${board}
       <section class="q"><h2>Top 10 creator${info(`${TOP_LABEL[topKey]} ${per}.${topKey === 'gmv' ? ' Batang ditumpuk per channel.' : ''} Klik batang untuk menyaring tabel ke creator itu.`)}</h2>
@@ -2233,7 +2494,7 @@
           : 'GMV dari tab Creator Performance (SC + TAP). % GMV = GMV creator dibagi total GMV semua creator di periode ini. Klik nama creator untuk rincian per minggu.')}</h2>
         ${q ? `<p class="cap">Hasil pencarian "${esc(sp.get('q').trim())}" · <button type="button" class="chip" data-set="q" data-val="">Tampilkan semua creator</button></p>` : ''}
         ${rows.length ? `<div class="tablewrap"><table><caption class="sr">Daftar creator</caption><thead>${th}</thead><tbody>${body}</tbody></table></div>
-        ${withOld ? `<p class="cap tkey"><span>${dot('now')}Biru = periode ini (${esc(per)})</span><span>${dot('prev')}Oranye = bulan lalu (${esc(perP)})</span><span>Di kolom LS, SV, SL, Video dan Live: kiri = periode ini, kanan = bulan lalu.</span></p>` : ''}
+        ${withOld ? `<p class="cap tkey"><span>${dot('now')}Periode ini (${esc(per)})</span><span>${dot('prev')}Bulan lalu (${esc(perP)})</span><span>Di kolom LS, SV, SL, Video dan Live: kiri = periode ini, kanan = bulan lalu.</span></p>` : ''}
         <div class="pager"><button type="button" data-page="${hal - 1}" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button>
           <span>Halaman ${hal} dari ${pages}</span>
           <button type="button" data-page="${hal + 1}" ${hal >= pages ? 'disabled' : ''}>Berikutnya</button></div>`
@@ -2248,6 +2509,7 @@
       if (t) t.scrollIntoView({ block: 'start' });
     }, 0);
     const charts = () => {
+      sc.draw(pickCreator);
       if (mixOK) {
         const center = { id: 'center', afterDraw(c) {
           const { ctx, chartArea: a } = c, x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2;
@@ -3193,7 +3455,7 @@
     RPT_BUSY[k] = true; S.rptMsg = { k, t: 'AI sedang menulis analisis, biasanya 10–40 detik…' }; render();
     try {
       const r = await fetch('/api/report', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ brand: S.brand, facts: rptFacts(M) }) });
+        body: JSON.stringify({ brand: S.brand, lang: UI_EN ? 'en' : 'id', facts: rptFacts(M) }) });
       const body = await r.json().catch(() => ({}));
       if (r.status === 401) { if (ep === S.epoch) endSession(body.error || 'Sesi berakhir, silakan masuk lagi.', 'ended'); return; }
       if (!r.ok || !body.text) throw new Error(body.error || 'HTTP ' + r.status);
@@ -3265,6 +3527,17 @@
         ...RPT_PHOTO_ROLES.map((r) => photoOf(rptPhotoUrl(S.brand, r)))]);
       const ph = Object.fromEntries(RPT_PHOTO_ROLES.map((r, j) => [r, phs[j]]));
       const pptx = new PptxGenJS();
+      if (UI_EN) {  // PPT ikut bahasa tampilan
+        const tt = (x) => (typeof x === 'string' ? x.split('\n').map(trText).join('\n') : Array.isArray(x) ? x.map((r) => (r && typeof r === 'object' ? { ...r, text: tt(r.text) } : tt(r))) : x);
+        const add = pptx.addSlide.bind(pptx);
+        pptx.addSlide = (...a) => {
+          const sl = add(...a), at = sl.addText.bind(sl), tb = sl.addTable.bind(sl), ch = sl.addChart.bind(sl);
+          sl.addText = (t, o) => at(tt(t), o);
+          sl.addTable = (rows, o) => tb(rows.map((r) => r.map((c) => (c && typeof c === 'object' && !Array.isArray(c) ? { ...c, text: tt(c.text) } : tt(c)))), o);
+          sl.addChart = (ty, data, o) => ch(ty, Array.isArray(data) ? data.map((d) => ({ ...d, name: tt(d.name), labels: (d.labels || []).map(tt) })) : data, o);
+          return sl;
+        };
+      }
       pptx.layout = 'LAYOUT_WIDE';  // 13,33 x 7,5 inci
       const A = M.accent.replace('#', '').toUpperCase(), TINT = hexMix(A, 0.92), TINT2 = hexMix(A, 0.85), LINE = hexMix(A, 0.7), INK = '1A1A1A', GREY = '6B6B6B';
       const F = 'Arial', jenis = M.jenis, foot = `${M.brand} x WEI  |  Laporan Performa ${jenis ? jenis + ' ' : ''}${M.periode}`;
@@ -3518,7 +3791,7 @@
   }
 
   // ---------- bahasa: Indonesia (asli) / English. Terjemahan dipasang di atas tampilan yang sudah jadi (teks & label),
-  // supaya logika & angka tidak berubah. Dokumen report (PDF/PPT) tetap Bahasa Indonesia untuk klien.
+  // supaya logika & angka tidak berubah. Report (layar, PDF, PPT) dan analisis AI ikut bahasa yang dipilih (user 17 Nov 2026).
   const LANG = (() => { try { return localStorage.getItem('dash-lang') === 'en' ? 'en' : 'id'; } catch (e) { return 'id'; } })();
   document.documentElement.lang = LANG;
   const EN = {
@@ -3574,56 +3847,397 @@
     'belum ada pembanding': 'no comparison yet', 'Tidak ada pengguna yang cocok.': 'No matching users.', 'Memuat…': 'Loading…',
     'Anda': 'You', 'Tutup': 'Close', 'Klik nama untuk melihat riwayat aksesnya.': 'Click a name to see their access history.',
   };
+  Object.assign(EN, {
+    'naik': 'up', 'turun': 'down', 'tetap': 'unchanged', 'baru': 'new', 'dan': 'and', 'atau': 'or', 'Periode ini': 'This period', 'Periode': 'Period', 'Periode laporan': 'Report period',
+    'Bulan ini': 'This month', 'Bulan lalu': 'Last month', 'Bulan depan': 'Next month', 'Minggu depan': 'Next week', 'Per bulan': 'Monthly', 'Bulanan': 'Monthly', 'Mingguan': 'Weekly',
+    'Report bulanan': 'Monthly report', 'Report bulanan: pilih': 'Monthly report: choose', ', satu minggu, atau isi kotak': ', one week, or fill in the boxes', 'Periode Pilihan': 'Selected Period',
+    'Laporan Performa': 'Performance Report', 'Blok': 'Block', 'Tgl pembanding': 'Comparison date', 'Pembanding (Rp)': 'Comparison (Rp)', 'GMV Pembanding (Rp)': 'Comparison GMV (Rp)',
+    'GMV pembanding (Rp)': 'Comparison GMV (Rp)', 'Selisih (Rp)': 'Difference (Rp)', 'Total pembanding': 'Comparison total', 'GMV per hari': 'GMV per day', 'GMV per hari (Rp)': 'GMV per day (Rp)',
+    'GMV per hari per channel': 'GMV per day per channel', 'GMV per kategori produk': 'GMV per product category', 'GMV per minggu dibanding target': 'Weekly GMV vs target',
+    'GMV per bulan per channel dengan target': 'Monthly GMV per channel with target', 'GMV periode ini (Rp)': 'GMV this period (Rp)', 'GMV periode ini dan porsinya.': 'GMV this period and its share.',
+    'GMV per Hari': 'GMV per Day', 'GMV per Minggu': 'GMV per Week', 'GMV per Channel': 'GMV per Channel', 'GMV per Konten SV': 'GMV per SV Content', 'GMV per Sesi Live': 'GMV per Live Session',
+    'GMV per sesi live (Rp)': 'GMV per live session (Rp)', 'GMV per video SV (Rp)': 'GMV per SV video (Rp)', 'GMV Live Streaming (Rp)': 'Live Streaming GMV (Rp)', 'GMV Short Video (Rp)': 'Short Video GMV (Rp)',
+    'GMV Sharelink (Rp)': 'Sharelink GMV (Rp)', 'GMV LS / jumlah sesi': 'LS GMV / number of sessions', 'GMV SV / jumlah SV': 'SV GMV / number of SV',
+    'Gross Merchandise Value, total nilai transaksi dalam Rupiah': 'Gross Merchandise Value, total transaction value in Rupiah',
+    'Garis yang ditampilkan': 'Lines shown', 'Tren GMV per bulan': 'Monthly GMV trend', 'Sepuluh produk dengan GMV terbesar': 'Ten products with the largest GMV',
+    'Jumlah video dan sesi live per minggu': 'Videos and live sessions per week', 'Jumlah video per kategori produk': 'Videos per product category',
+    'Kategori dari tab VIDEO BANK.': 'Categories from the VIDEO BANK tab.', 'Konten Live Streaming (LS)': 'Live Streaming (LS) Content', 'Konten Short Video (SV)': 'Short Video (SV) Content',
+    'Konten dan creator': 'Content and creators', 'Konten:': 'Content:', 'Kreator': 'Creators', 'Kreator:': 'Creators:', 'Kreator aktif posting': 'Creators actively posting',
+    'Kreator aktif posting konten': 'Creators actively posting content', 'Kreator diakuisisi': 'Acquired creators', 'Kreator Diakuisisi': 'Acquired Creators', 'Kreator menghasilkan GMV': 'Creators generating GMV',
+    'Kreator terdaftar di roster': 'Creators registered in roster', 'Kreator yang menghasilkan GMV': 'Creators generating GMV', 'Kreator ber-GMV': 'Creators with GMV', 'Creator baru ber-GMV': 'New creators with GMV',
+    'Creator naik/turun': 'Creators up/down', 'Creator posting': 'Posting creators', 'Belum ada creator yang posting': 'No creator has posted yet', 'Creator Performance': 'Creator Performance',
+    'Aksi prioritas:': 'Priority actions:', 'Analisis:': 'Analysis:', 'Analisis': 'Analysis', 'Arti': 'Meaning', 'Istilah': 'Term', 'Metrik': 'Metric', 'Catatan': 'Notes', 'Catatan:': 'Notes:',
+    'Lampiran': 'Appendix', 'Agenda': 'Agenda', 'Inisiatif': 'Initiative', 'Tujuan': 'Objective', 'Program': 'Program', 'Timeline': 'Timeline', 'PIC': 'PIC', 'Kontribusi': 'Contribution',
+    'A. Definisi Metrik': 'A. Metric Definitions', 'Disusun oleh': 'Prepared by', 'Disusun oleh PT Warna Emas Indonesia': 'Prepared by PT Warna Emas Indonesia', 'Terima Kasih': 'Thank You',
+    'Brand sebelumnya': 'Previous brand', 'Brand berikutnya': 'Next brand', 'Buka halaman Produk': 'Open Products page', 'Lihat harian →': 'See daily →', 'Tanggal Post': 'Post date',
+    'Data terakhir di sheet:': 'Latest data in sheet:', 'Sumber data': 'Data source', 'Sisa bulan ini': 'Rest of this month', 'Ringkasan Eksekutif': 'Executive Summary',
+    'Ringkasan Eksekutif dan KPI Utama': 'Executive Summary and Key KPIs', 'KPI Utama Bulan Ini': 'Key KPIs This Month', 'KPI utama dan GMV': 'Key KPIs and GMV', 'Perbandingan Performa': 'Performance Comparison',
+    'Performa GMV': 'GMV Performance', 'Performa Konten': 'Content Performance', 'Performa Kreator': 'Creator Performance', 'Performa Bisnis': 'Business Performance', 'Konten Terbaik': 'Top Content',
+    'Top Produk': 'Top Products', 'Performa GMV per Minggu dan per Channel': 'GMV Performance by Week and Channel', 'Performa Konten dan Konten Terbaik': 'Content Performance and Top Content',
+    'Top Produk dan Performa Kreator': 'Top Products and Creator Performance', 'Insight, Evaluasi, dan Rencana ke Depan': 'Insights, Evaluation, and Plan Ahead', 'Insight dan Evaluasi': 'Insights and Evaluation',
+    'Insight dan Rencana': 'Insights and Plan', 'Insight dan Rencana ke Depan': 'Insights and Plan Ahead', 'Rencana ke Depan': 'Plan Ahead', 'Yang Berjalan Baik': 'What Went Well',
+    'Yang Perlu Diperbaiki': 'What Needs Improvement', 'Konten, Produk, dan Kreator': 'Content, Products, and Creators', 'Konten dan GMV channel': 'Content and channel GMV', 'Insight Konten': 'Content Insight',
+    'Insight konten:': 'Content insight:', 'Kenaikan GMV Terbesar': 'Largest GMV Increase', 'Penurunan GMV Terbesar': 'Largest GMV Decrease', 'Kreator Naik & Turun': 'Creators Up & Down',
+    'Kreator dengan Kenaikan GMV Terbesar': 'Creators with the Largest GMV Increase', 'Kreator dengan Penurunan GMV Terbesar': 'Creators with the Largest GMV Decrease', 'Ringkasan Kreator': 'Creator Summary',
+    'Top Short Video dengan GMV': 'Top Short Videos with GMV', 'Funnel Kreator': 'Creator Funnel', 'Konten Terpublikasi': 'Published Content', 'Pace Hari Berjalan': 'Elapsed-day Pace',
+    'Proyeksi Akhir Bulan': 'Month-end Projection', 'Proyeksi akhir bulan:': 'Month-end projection:', 'Produk terlaris:': 'Best-selling products:', 'Risiko utama:': 'Main risk:',
+    'Channel utama:': 'Main channel:', 'GMV:': 'GMV:', 'Mencapai target': 'Target reached', 'Menghasilkan GMV': 'Generating GMV', 'Aktif posting': 'Actively posting', 'Aktif Posting': 'Actively Posting',
+    'Terdaftar': 'Registered', 'Diakuisisi': 'Acquired', 'Ber-GMV': 'With GMV', 'baru ber-GMV': 'new with GMV', 'total GMV creator baru': 'total new-creator GMV', 'Lebih': 'Over', 'Kurang': 'Short',
+    'Tim WEI': 'WEI Team', 'Tim WEI & Brand': 'WEI Team & Brand', 'Capaian target bulan': 'Monthly target achievement', 'Realisasi bulan': 'Monthly actual', 'Target periode dan target bulanan ditampilkan terpisah': 'Period and monthly targets are shown separately',
+    'Belum ada KPI yang tertinggal dari target.': 'No KPI is behind target.', 'Belum ada creator dengan GMV di periode ini.': 'No creator has GMV in this period yet.',
+    'Belum ada GMV di periode ini.': 'No GMV in this period yet.', 'Belum ada bulan sebelumnya untuk dibandingkan.': 'No previous month to compare yet.', 'Belum ada bulan yang terbaca di sheet.': 'No month could be read from the sheet yet.',
+    'Belum ada konten yang cocok.': 'No matching content.', 'Belum ada kreator yang menghasilkan GMV.': 'No creator has generated GMV yet.', 'Belum ada pembanding bulan lalu': 'No last-month comparison yet',
+    'Belum ada pembanding untuk periode ini.': 'No comparison for this period yet.', 'Belum ada penjualan produk di periode ini.': 'No product sales in this period yet.',
+    'Belum ada produk dengan angka di ukuran ini.': 'No products with figures for this measure.', 'Belum ada target untuk periode ini': 'No target for this period yet',
+    'Belum ada video ber-GMV di periode ini.': 'No video with GMV in this period yet.', 'Belum ada video di periode ini.': 'No videos in this period yet.', 'Belum ada': 'None yet',
+    'Belum ada creator dengan GMV': 'No creator with GMV yet', 'Tidak ada creator baru ber-GMV di periode ini.': 'No new creators with GMV in this period.',
+    'Tidak ada konten atau GMV SV/LS di periode ini.': 'No content or SV/LS GMV in this period.', 'Tidak ada produk yang cocok dengan filter ini.': 'No products match this filter.',
+    'Tidak ada yang perlu perhatian khusus di periode ini.': 'Nothing needs special attention in this period.', 'Tidak ada.': 'None.', 'Tidak bisa menghubungi server. Coba lagi.': 'Cannot reach the server. Try again.',
+    'Tidak bisa menghubungi server. Coba muat ulang halaman.': 'Cannot reach the server. Try reloading the page.', 'Semua minggu di periode ini memenuhi target mingguan.': 'Every week in this period met the weekly target.',
+    'Report bisa dibuat setelah tab Creator Performance bulan ini berisi GMV atau konten.': "The report can be made once this month's Creator Performance tab has GMV or content.",
+    'Analisis AI gagal dibuat.': 'AI analysis could not be created.', 'Library PPT gagal dimuat. Cek koneksi internet.': 'PPT library failed to load. Check your internet connection.',
+    'Library PPT tidak terbaca.': 'PPT library could not be read.', 'Login gagal.': 'Login failed.', 'Kamu sudah keluar.': 'You have logged out.', 'Sesi berakhir, silakan masuk lagi.': 'Session ended, please sign in again.',
+    'Format data dari server tidak dikenali.': 'Data format from the server not recognized.', 'Gagal memuat tombol Google. Cek koneksi internet.': 'Failed to load the Google button. Check your internet connection.',
+    'Data harian rentang ini tidak bisa dibaca.': 'Daily data for this range cannot be read.', 'Data periode ini sudah terkumpul untuk evaluasi.': 'Data for this period has been collected for evaluation.',
+    'Penyebabnya ada di daftar catatan di atas. Halaman Produk tetap bisa dibuka.': 'The cause is in the notes above. The Products page can still be opened.',
+    'Rincian di sheet tidak terbaca, jadi belum tersedia (bukan berarti 0)': 'Details in the sheet could not be read, so not available yet (not zero)',
+    'Pembanding ditahan: sebagian status posting belum diketahui': 'Comparison held: some posting statuses unknown', 'Pembanding tidak tersedia: sebagian rincian tidak terbaca': 'Comparison unavailable: some details could not be read',
+    'Struktur tab tidak dikenali': 'Tab structure not recognized', 'Definisi minggu tidak terbaca': 'Week definitions could not be read', 'ID produk kosong': 'Empty product ID',
+    'Transaksi dari Seller Center': 'Transactions from Seller Center', 'Transaksi dari TikTok Affiliate Partner': 'Transactions from TikTok Affiliate Partner',
+    'Sharelink, penjualan lewat tautan produk yang dibagikan kreator': 'Sharelink, sales via product links shared by creators', 'Mengunggah video atau live di periode ini': 'Uploaded a video or live in this period',
+    'Pembagian minggu dalam satu bulan sesuai kalender kerja tim': "Weeks within a month follow the team's work calendar", 'Porsi hari yang sudah berjalan dalam bulan (hari data terakhir / jumlah hari)': 'Share of the month elapsed (latest data day / number of days)',
+    'Nonaktif (dimatikan di filter)': 'Off (disabled in the filter)', 'On track semua KPI': 'All KPIs on track', 'Pertahankan performa': 'Maintain performance',
+    'Mengembalikan kontribusi kreator lama': 'Restore contribution from previous creators', 'Menjaga capaian di atas target': 'Keep achievement above target', 'Menjaga konsistensi posting kreator.': "Maintain creators' posting consistency.",
+    'Pace': 'Pace', 'Pace hari berjalan': 'Elapsed-day pace', 'Cut off data': 'Data cut-off', 'Data per': 'Data as of', 'Video': 'Video', 'Live': 'Live', 'Qty': 'Qty', 'Jumlah ': 'Count ',
+    'Nama creator membuka halaman Creator dengan pencarian nama itu.': 'A creator name opens the Creators page searched by that name.', 'Video SV': 'SV videos', 'video SV': 'SV videos', 'sesi live': 'live sessions',
+    'Sesi live': 'Live sessions', 'Teks analisis dibantu AI (Gemma) dan sudah dapat diedit tim.': 'Analysis text is AI-assisted (Gemma) and editable by the team.',
+    'Teks analisis dibuat otomatis dari angka dashboard.': 'Analysis text is generated automatically from dashboard numbers.', 'di atas. Teks berlatar kuning bisa diedit sebelum diunduh.': 'above. Yellow-highlighted text can be edited before downloading.',
+    'Grafik gagal dimuat (pustaka grafik tidak terunduh). Angka dan tabel lain di halaman ini tetap tersedia; coba muat ulang halaman.': 'Chart failed to load (chart library not downloaded). Other figures and tables on this page are still available; try reloading the page.',
+    'Konten per minggu': 'Content per week', 'Ringkasan otomatis': 'Automatic summary', 'Dashboard ini butuh JavaScript aktif.': 'This dashboard needs JavaScript enabled.',
+    'Sedang dibuat…': 'Generating…', 'Mengirim…': 'Sending…', 'Unduh': 'Download', 'Kirim': 'Send', 'Batal': 'Cancel', 'Simpan': 'Save', 'Hapus': 'Delete', 'Ya': 'Yes', 'Tidak': 'No',
+    'Pembanding Aktif': 'Comparison On', 'Pembanding Nonaktif': 'Comparison Off', 'Periode berikutnya': 'Next period', 'Bulan': 'Month',
+    'Achievement dibagi target': 'Achievement divided by target', 'Persen dari target': 'Percent of target', 'Kreator di roster': 'Creators in roster',
+  });
+  // pola kalimat: {} = bagian yang berubah (angka, nama, periode). Bagian itu ikut diterjemahkan lagi (rekursif).
+  const TPL = [
+    [/^Penjelasan: (.+)$/, 'Explanation: {1}'],
+    [/^(.+), (\d+) dari (\d+)$/, '{1}, {2} of {3}'], ['Data produk dari tab {}, total {}.', 'Product data from the {1} tab, total {2}.'],
+    ['Selisih {} ({}) lebih besar dari total resmi {} di tab Performance.', 'Differs by {1} ({2}), higher than the official total {3} in the Performance tab.'],
+    ['Selisih {} ({}) lebih kecil dari total resmi {} di tab Performance.', 'Differs by {1} ({2}), lower than the official total {3} in the Performance tab.'], ['Periode ini ({})', 'This period ({1})'], ['Bulan lalu ({})', 'Last month ({1})'],
+    ['{} / {} target bulan', '{1} / {2} monthly target'],
+    ['{} Best Konten', 'Top {1} Content'], ['Top {} produk', 'Top {1} products'], ['Top {} Kreator berdasarkan GMV', 'Top {1} Creators by GMV'], ['Tampilkan semua {}', 'Show all {1}'],
+    ['{} (bulan berjalan)', '{1} (month to date)'], ['{} (bulan penuh)', '{1} (full month)'],
+    ['{} Short Video dan {} Live Streaming terpublikasi, dari target {} SV dan {} LS.', '{1} Short Videos and {2} Live Streams published, against targets of {3} SV and {4} LS.'],
+    ['{} Short Video dan {} Live Streaming terpublikasi.', '{1} Short Videos and {2} Live Streams published.'],
+    ['{} catatan data di sheet perlu dicek, lihat di dashboard', '{1} sheet data notes need checking, see the dashboard'],
+    ['{} creator baru menghasilkan GMV dibanding {}, total {}.', '{1} new creators generated GMV compared with {2}, total {3}.'],
+    ['{} creator posting tapi belum menghasilkan GMV', '{1} creators posted but have no GMV yet'],
+    ['{} creator teratas menyumbang {} dari total GMV periode ini.', 'The top {1} creators contributed {2} of total GMV this period.'],
+    ['{} creator yang ber-GMV di {} belum ber-GMV di periode ini (dulu {}).', '{1} creators with GMV in {2} have no GMV this period (previously {3}).'],
+    ['{} kreator teratas menyumbang {} dari total GMV.', 'The top {1} creators contributed {2} of total GMV.'],
+    ['{} dari {} kreator terbesar {} belum menghasilkan GMV lagi.', '{1} of the {2} biggest creators of {3} have not generated GMV again.'],
+    ['{} kreator mulai menghasilkan GMV dibanding {}.', '{1} creators started generating GMV compared with {2}.'],
+    ['{} kreator berhasil diakuisisi dari target {} ({}).', '{1} creators acquired against a target of {2} ({3}).'],
+    ['{} dari GMV creator baru', '{1} of new-creator GMV'], ['{} dari GMV', '{1} of GMV'], ['{} dari total GMV', '{1} of total GMV'], ['{} dari creator yang posting', '{1} of posting creators'],
+    ['{} dari kreator terdaftar', '{1} of registered creators'], ['{} dari target periode ini ({})', '{1} of this period\'s target ({2})'], ['{} dari target s.d. {}', '{1} of target through {2}'],
+    ['{} dari target {}', '{1} of target {2}'], ['{} dari target', '{1} of target'], ['{} dari total', '{1} of total'],
+    ['{} menit lalu', '{1} min ago'], ['{} jam lalu', '{1} h ago'], ['{} hari lalu', '{1} d ago'],
+    ['{} konten ({} LS + {} SV) · GMV per video {} · GMV per sesi live {}.', '{1} content ({2} LS + {3} SV) · GMV per video {4} · GMV per live session {5}.'],
+    ['{} konten di tab "VIDEO BANK" bulan ini dari username yang tidak ada di tab "{}"; tidak dihitung per creator.', '{1} content items in the "VIDEO BANK" tab this month are from usernames not in the "{2}" tab; not counted per creator.'],
+    ['{} konten · GMV per video {}.', '{1} content · GMV per video {2}.'], ['{} konten', '{1} content'], ['{} kreator', '{1} creators'], ['{} creator', '{1} creators'],
+    ['{} vs {} · ada GMV di periode ini, {} di pembanding', '{1} vs {2} · has GMV this period, {3} in comparison'],
+    ['({} hari) dibandingkan dengan', '({1} days) compared with'],
+    ['({} hari). Jumlah hari berbeda, jadi perhatikan juga GMV per hari.', '({1} days). The number of days differs, so also watch GMV per day.'],
+    ['(bulan lalu {})', '(last month {1})'], ['(pembanding {})', '(comparison {1})'], ['(tidak di roster bulan ini)', "(not in this month's roster)"], ['(tidak di roster)', '(not in roster)'],
+    ['Achievement dibagi target, dikali {}', 'Achievement divided by target, times {1}'],
+    ['Angka resmi di tab "{}" tidak tersedia: {} kosong, akuisisi creator tidak ditampilkan.', 'Official figure in the "{1}" tab is unavailable: {2} is empty, creator acquisition not shown.'],
+    ['Batang = GMV per channel, garis putus-putus = target minggu itu.', "Bars = GMV per channel, dashed line = that week's target."],
+    ['Batang = GMV per channel.', 'Bars = GMV per channel.'], ['Belum ada target per minggu.', 'No weekly target yet.'],
+    ['Belum ada video ber-GMV yang diupload {}.', 'No video with GMV uploaded {1} yet.'],
+    ['Ber-GMV di {}, nol di periode ini.', 'Had GMV in {1}, zero this period.'], ['Diurutkan dari nilai bulan lalu.', "Sorted by last month's value."],
+    ['Bulan lalu ada, sekarang belum ({})', 'Present last month, not yet now ({1})'],
+    ['Capaian {} sudah on track, namun {} masih perlu dikejar.', '{1} on track, but {2} still need catching up.'],
+    ['Capaian {} masih perlu dikejar.', '{1} still need catching up.'],
+    ['Capaian {} baru {} dari target bulan ini.', '{1} achievement is only {2} of this month\'s target.'],
+    ['Capaian {} sudah on track.', '{1} is on track.'], ['Capaian target s.d. {}', 'Target achievement through {1}'],
+    [/^Capaian (.+) ([\d.,]+%) dari target\.$/, '{1} achievement is {2} of target.'],
+    ['Creator di roster bulan ini yang punya minimal {} video atau sesi live di periode ini.', "Creators in this month's roster with at least {1} video or live session in this period."],
+    ['Creator yang posting DAN menghasilkan GMV lebih dari {} di periode ini.', 'Creators who posted AND generated GMV above {1} in this period.'],
+    ['Creator yang punya GMV di periode ini dan {} di periode pembanding (bukan berarti baru direkrut).', 'Creators with GMV in this period and {1} in the comparison period (not necessarily newly recruited).'],
+    ['Urut dari GMV terbesar.', 'Sorted by largest GMV.'], ['Kandidat untuk dikasih support lebih cepat oleh CM.', 'Candidates for faster support from the CM.'],
+    ['Data produk dari tab {}, total {} Sama dengan total resmi {}.', 'Product data from the {1} tab, total {2} Matches the official total {3}.'],
+    ['Data produk dari tab {}, total {} Selisih {} ({}) lebih besar dari total resmi {} di tab Performance.', 'Product data from the {1} tab, total {2} Differs by {3} ({4}), higher than the official total {5} in the Performance tab.'],
+    ['Data produk dari tab {}, total {} Selisih {} ({}) lebih kecil dari total resmi {} di tab Performance.', 'Product data from the {1} tab, total {2} Differs by {3} ({4}), lower than the official total {5} in the Performance tab.'],
+    ['Data produk dari tab {}, total {}', 'Product data from the {1} tab, total {2}'], ['Sama dengan total resmi {}.', 'Matches the official total {1}.'],
+    ['Di kolom LS, SV, SL, Video dan Live: kiri = periode ini, kanan = bulan lalu.', 'In the LS, SV, SL, Video and Live columns: left = this period, right = last month.'],
+    ['Dibanding {}, total GMV {} {} ({} vs {}); per hari {} {} ({} vs {}) karena jumlah harinya berbeda ({} vs {} hari).', 'Compared with {1}, total GMV is {2} {3} ({4} vs {5}); per day {6} {7} ({8} vs {9}) because the number of days differs ({10} vs {11} days).'],
+    ['Dibanding {}, total GMV {} {} ({} vs {}).', 'Compared with {1}, total GMV is {2} {3} ({4} vs {5}).'],
+    ['Kenaikan terbesar dari {} ({}).', 'The biggest increase came from {1} ({2}).'], ['Penurunan terbesar dari {} ({}).', 'The biggest decrease came from {1} ({2}).'],
+    ['Kreator yang menghasilkan GMV {} vs {}.', 'Creators generating GMV: {1} vs {2}.'],
+    ['Dibanding periode pembanding.', 'Compared with the comparison period.'],
+    ['Creator yang baru ber-GMV (pembanding {}) ada di papan "Creator baru ber-GMV" di atas.', 'Creators newly with GMV (comparison {1}) are on the "New creators with GMV" board above.'],
+    ['Dibanding periode yang sama bulan lalu ({}).', 'Compared with the same period last month ({1}).'],
+    ['Sheet tidak punya target per channel, jadi pembandingnya bulan lalu.', 'The sheet has no per-channel target, so the comparison is last month.'],
+    ['Dibuat otomatis dari dashboard pada {}.', 'Generated automatically from the dashboard on {1}.'],
+    ['Dihitung otomatis dari data dashboard: menunjukkan bagian yang paling besar selisihnya, bukan alasan di lapangan.', 'Calculated automatically from dashboard data: shows where the gaps are largest, not on-the-ground reasons.'],
+    ['Diurutkan dari perubahan terbesar (naik atau turun).', 'Sorted by largest change (up or down).'], ['Klik judul kolom untuk mengurutkan.', 'Click a column header to sort.'],
+    ['GMV {} vs {}, panjang periode beda ({} vs {} hari).', 'GMV {1} vs {2}, period lengths differ ({3} vs {4} days).'],
+    ['GMV {}, atau {} dari target {}, dengan pace hari berjalan {}.', 'GMV {1}, or {2} of the {3} target, with elapsed-day pace {4}.'],
+    ['GMV {}, atau {} dari target {}.', 'GMV {1}, or {2} of the {3} target.'],
+    ['Dengan laju saat ini, proyeksi akhir bulan {} ({} dari target).', 'At the current rate, the month-end projection is {1} ({2} of target).'],
+    ['Rata-rata GMV per hari {}, {} {} dibanding {} ({} per hari).', 'Average GMV per day {1}, {2} {3} compared with {4} ({5} per day).'],
+    ['Rata-rata GMV per hari {} dibanding {} ({} vs {}).', 'Average GMV per day {1} compared with {2} ({3} vs {4}).'],
+    ['{} kali lipat', '{1}×'],
+    ['GMV baru {} dari target periode ini', "GMV only {1} of this period's target"], ['Sesi live baru {} dari target periode ini', "Live sessions only {1} of this period's target"],
+    ['Video SV baru {} dari target periode ini', "SV videos only {1} of this period's target"],
+    ['GMV dalam Rupiah.', 'GMV in Rupiah.'], ['Kolom pembanding = {}.', 'Comparison column = {1}.'], ['GMV minggu {}', 'GMV week {1}'],
+    ['GMV per creator dari tab {} (SC + TAP), dijumlah di tanggal terpilih.', 'GMV per creator from the {1} tab (SC + TAP), summed over the selected dates.'],
+    ['Bulan lalu = periode pembanding.', 'Last month = comparison period.'],
+    ['% GMV = GMV creator dibagi total GMV semua creator di periode ini.', '% GMV = creator GMV divided by total GMV of all creators in this period.'],
+    ['Klik nama creator untuk grafik dan tabel hariannya.', 'Click a creator name for their daily chart and table.'],
+    ['GMV per produk.', 'GMV per product.'],
+    ['Nama lengkap dan jumlah terjual muncul saat batang disentuh atau diarahkan kursor; semua produk ada di tabel di bawah.', 'Full name and units sold appear when you tap or hover over a bar; all products are in the table below.'],
+    ['GMV resmi dari tab Creator Performance: SC (Est. Commission Base) ditambah TAP, dipecah per channel LS, SV dan SL.', 'Official GMV from the Creator Performance tab: SC (Est. Commission Base) plus TAP, split by channel LS, SV and SL.'],
+    ['GMV total {}.', 'Total GMV {1}.'], ['Batang ditumpuk per channel.', 'Bars stacked by channel.'], ['Klik batang untuk menyaring tabel ke creator itu.', 'Click a bar to filter the table to that creator.'],
+    ['Halaman {} dari {} ({} produk)', 'Page {1} of {2} ({3} products)'], ['Halaman {} dari {}', 'Page {1} of {2}'],
+    ['Halo, {}. Mau lihat brand mana?', 'Hi, {1}. Which brand do you want to see?'],
+    ['Hanya creator yang terdaftar di roster {}.', 'Only creators registered in the {1} roster.'],
+    ['Jumlah harian {} beda {} dari GMV per creator ({}) karena sumbernya tab berbeda; angka utama di halaman ini tetap GMV per creator.', 'The daily sum {1} differs by {2} from GMV per creator ({3}) because the source tabs differ; the main figure on this page remains GMV per creator.'],
+    ['Jumlah sesi live streaming di periode ini.', 'Number of live streaming sessions in this period.'], ['Jumlah video Short Video di periode ini.', 'Number of Short Videos in this period.'],
+    ['Angka bulan dari tab Performance; pembanding bulan lalu dari rincian per creator.', 'Monthly figure from the Performance tab; last-month comparison from per-creator details.'],
+    ['Target periode = target bulan dibagi rata per hari.', 'Period target = monthly target spread evenly per day.'],
+    ['Bilah = progres target bulan, garis tegak = posisi yang seharusnya sudah tercapai.', 'Bar = monthly target progress, vertical line = where it should be by now.'],
+    ['Kategori dari tab {} (kolom PRO).', 'Categories from the {1} tab (PRO column).'], ['Kategori produk tidak tersedia dari sumber {}.', 'Product categories are not available from the {1} source.'],
+    ['Kenaikan terbesar per channel: {} naik {} dibanding {}.', 'Biggest increase by channel: {1} up {2} compared with {3}.'],
+    ['Penurunan terbesar per channel: {} turun {} dibanding {}.', 'Biggest decrease by channel: {1} down {2} compared with {3}.'],
+    ['{} bulan lalu {}', '{1} last month {2}'],
+    ['Bulanan {}', 'Monthly {1}'], ['Mingguan {}', 'Weekly {1}'], ['Laporan Performa {} {} x WEI', '{1} Performance Report {2} x WEI'], ['Laporan Performa {} x WEI', 'Performance Report {1} x WEI'], ['{} x WEI | Laporan Performa {}', '{1} x WEI | Performance Report {2}'],
+    ['{} masih berjalan (data s.d. {}) dan dibandingkan dengan {} penuh, jadi wajar banyak produk tampak turun.', "{1} is still running (data through {2}) and compared with the full {3}, so it's normal that many products appear down."],
+    ['{} masih berjalan, jadi wajar banyak produk tampak turun.', "{1} is still running, so it's normal that many products appear down."],
+    ['Masih ber-GMV, tapi lebih kecil dari {}.', 'Still has GMV, but lower than {1}.'],
+    ['Masih kurang {} untuk mencapai target s.d. {} (baru {}).', 'Still {1} short of the target through {2} (only {3}).'],
+    ['Mengaktifkan kembali {} kreator andalan {} yang belum menghasilkan GMV.', 'Reactivate {1} key creators from {2} who have not generated GMV yet.'],
+    ['Mengaktifkan kembali {} kreator', 'Reactivate {1} creators'],
+    ['Mengejar ketertinggalan {} yang baru {} dari target.', 'Catch up on {1}, which is only {2} of target.'], ['Mengejar target yang baru {}', 'Catch up on the target, currently only {1}'],
+    ['Minggu {}, tanggal {} sampai {}', 'Week {1}, dates {2} to {3}'],
+    ['Minggu dengan selisih terbesar: {} ({}), kurang {} dari target minggu itu.', "Week with the largest gap: {1} ({2}), {3} short of that week's target."],
+    ['Penanda vertikal di bilah = posisi yang seharusnya sudah tercapai sampai minggu terakhir yang ada datanya.', 'Vertical marker on the bar = where it should be by the last week with data.'],
+    ['Per creator di tanggal {}: jumlah video SV, GMV SV, jumlah sesi live (LS) dan GMV LS (SC + TAP).', 'Per creator on {1}: SV video count, SV GMV, live session count (LS) and LS GMV (SC + TAP).'],
+    ['Hanya creator yang punya video, live atau GMV SV/LS di periode ini.', 'Only creators with videos, lives or SV/LS GMV in this period.'],
+    ['Unduhan berisi baris yang sama dengan tabel ini, mengikuti tanggal di filter atas.', 'The download contains the same rows as this table, following the dates in the top filter.'],
+    ['Peringkat GMV {} dari tab Creator Performance (SC + TAP).', 'GMV ranking {1} from the Creator Performance tab (SC + TAP).'],
+    ['GMV sama diurutkan menurut abjad.', 'Equal GMV sorted alphabetically.'], ['GMV sama diurutkan menurut username.', 'Equal GMV sorted by username.'],
+    ['Share = porsi dari total GMV periode ini.', 'Share = portion of total GMV this period.'], ['Perubahan dibanding {}.', 'Change compared with {1}.'],
+    ['Periode tidak sama panjang: {} ({} hari) vs {} ({} hari), jadi naik/turun ini belum tentu perubahan performa.', 'Periods differ in length: {1} ({2} days) vs {3} ({4} days), so this up/down is not necessarily a performance change.'],
+    ['Porsi GMV Live Streaming, Short Video dan Sharelink terhadap total GMV creator di periode ini (SC + TAP).', 'Share of Live Streaming, Short Video and Sharelink GMV in total creator GMV this period (SC + TAP).'],
+    ['Satu titik per hari: minggu terpilih.', 'One point per day: selected week.'],
+    ['Satu titik per hari: tanggal {} sampai minggu terakhir yang ada datanya.', 'One point per day: from day {1} to the last week with data.'],
+    ['Sumber tab {} (SC + TAP), dipecah per channel.', 'Source: {1} tab (SC + TAP), split by channel.'],
+    ['Garis putus-putus = periode pembanding ({}), disejajarkan per hari ke-n.', 'Dashed line = comparison period ({1}), aligned by nth day.'],
+    ['Hari setelah data terakhir tidak digambar.', 'Days after the latest data are not drawn.'], ['Tanpa target harian.', 'No daily target.'],
+    ['Sejak {}.', 'Since {1}.'], ['Garis pendek = target bulan.', 'Short line = monthly target.'],
+    ['Sheet tidak punya target GMV per minggu, jadi target periode dihitung dari target bulan dibagi rata per hari.', 'The sheet has no weekly GMV target, so the period target is the monthly target spread evenly per day.'],
+    ['Sheet tidak punya target GMV per minggu; target hanya untuk sebulan penuh, per minggu tidak ditampilkan.', 'The sheet has no weekly GMV target; the target is for the full month only, so weekly targets are not shown.'],
+    ['Sheet tidak punya target GMV per minggu; target periode dihitung dari target bulan dibagi rata per hari.', 'The sheet has no weekly GMV target; the period target is the monthly target spread evenly per day.'],
+    ['Video yang diupload {} (tanggal di tab VIDEO BANK), diurutkan dari GMV video: GMV per ID Konten di tab {}, dicocokkan dengan Video ID di VIDEO BANK.', 'Videos uploaded {1} (dates in the VIDEO BANK tab), sorted by video GMV: GMV per Content ID in the {2} tab, matched to Video ID in VIDEO BANK.'],
+    ['Video yang diupload {} (tanggal di tab VIDEO BANK), diurutkan dari GMV video: kolom GMV di tab VIDEO BANK.', 'Videos uploaded {1} (dates in the VIDEO BANK tab), sorted by video GMV: the GMV column in the VIDEO BANK tab.'],
+    ['GMV video bisa termasuk transaksi setelah tanggal itu.', 'Video GMV may include transactions after that date.'],
+    ['Video yang diupload {}, urut dari GMV video', 'Videos uploaded {1}, sorted by video GMV'],
+    ['Yang dicek: {} di bawah {} target periode, creator yang posting tapi belum ber-GMV, produk yang turun lebih dari {}.', 'Checked: {1} below {2} of the period target, creators posting without GMV, products down more than {3}.'],
+    ['Yang dicek: {} di bawah {} target periode, creator yang posting tapi belum ber-GMV.', 'Checked: {1} below {2} of the period target, creators posting without GMV.'],
+    ['Penurunan produk hanya dicek untuk bulan yang lengkap.', 'Product decreases are only checked for complete months.'],
+    ['Tanpa target, jadi tidak dicek terhadap target: {}.', 'No target, so not checked against target: {1}.'],
+    ['Per bulan ({} vs {}), dari tab {}; data produk tidak tersedia per minggu.', "Monthly ({1} vs {2}), from the {3} tab; product data isn't available per week."],
+    ['Pilih minggu ({}) di atas untuk membandingkan produk per minggu dengan minggu bernomor sama bulan lalu.', 'Choose a week ({1}) above to compare products per week with the same-numbered week last month.'],
+    ['Progres {} dari target bulan, seharusnya {}', 'Progress {1} of the monthly target, should be {2}'],
+    ['Punya minimal {} video atau live di periode ini dan GMV-nya lebih dari {}.', 'Has at least {1} video or live in this period and GMV above {2}.'],
+    ['Punya video atau live di periode ini, tapi GMV-nya masih {}.', 'Has videos or lives this period, but GMV is still {1}.'],
+    ['Rangkaian produk {}', '{1} product range'], ['Reaktivasi kreator andalan {}', 'Reactivate key creators from {1}'],
+    ['Realisasi {} dari target bulan, target sampai periode ini {}', 'Actual {1} of the monthly target, target to date {2}'],
+    ['Realisasi {} sudah {} dari target, lebih {}.', 'Actual {1} is already {2} of target, {3} above.'], ['Realisasi s.d. {}', 'Actual through {1}'],
+    ['Rincian per minggu & creator (tab {}) berjumlah {} video (angka resmi tab Performance: {}).', 'Weekly & per-creator details ({1} tabs) total {2} videos (official Performance tab figure: {3}).'],
+    ['Rincian per minggu & creator (tab {}) berjumlah {} video (angka resmi ringkasan tab Creator Performance: {}).', 'Weekly & per-creator details ({1} tab) total {2} videos (official Creator Performance summary figure: {3}).'],
+    ['Rincian target GMV {}', 'GMV target details {1}'],
+    ['{} ({} dari target), dari laju {} hari pertama.', '{1} ({2} of target), from the pace of the first {3} days.'],
+    ['{} menyumbang GMV terbesar, yaitu {} ({} dari total).', '{1} contributed the largest GMV, {2} ({3} of total).'],
+    ['Tab VIDEO BANK {} tidak berisi kategori produk per video.', "{1}'s VIDEO BANK tab has no product category per video."], ['Kategori produk ada di halaman Produk.', 'Product categories are on the Products page.'],
+    ['Tanggal {}', 'Dates {1}'], ['pembanding {}', 'comparison {1}'],
+    ['Target GMV {} di tab "{}" ({}) terisi, padahal {} hanya {} minggu; target itu tidak masuk minggu mana pun (target bulanan tetap angka di baris ringkasan).', 'GMV target {1} in the "{2}" tab ({3}) is filled, but {4} has only {5} weeks; that target is not counted in any week (the monthly target remains the summary row figure).'],
+    ['Target mingguan di tab "{}" bukan angka ({} berisi teks "{}").', 'Weekly target in the "{1}" tab is not a number ({2} contains the text "{3}").'],
+    ['Target per minggu yang tampil adalah PERKIRAAN (target bulan dibagi rata per hari), bukan target resmi.', 'The weekly target shown is an ESTIMATE (monthly target spread evenly per day), not the official target.'],
+    ['Target mingguan {} di tab "{}" bukan angka ({}); target mingguan yang tampil adalah PERKIRAAN (target bulan dibagi rata per hari).', 'Weekly {1} target in the "{2}" tab is not a number ({3}); the weekly target shown is an ESTIMATE (monthly target spread evenly per day).'],
+    ['Tidak ada video atau live baru di periode ini, tapi tetap ada GMV (misalnya dari sharelink atau video lama).', 'No new videos or lives this period, but there is still GMV (e.g. from sharelinks or older videos).'],
+    ['Tidak ada video atau live di periode ini dan GMV-nya {}.', 'No videos or lives this period and GMV is {1}.'],
+    ['Total GMV video ber-GMV yang diupload di periode ini (kolom GMV VIDEO BANK):', 'Total GMV of videos with GMV uploaded this period (VIDEO BANK GMV column):'],
+    ['Total GMV video ber-GMV yang diupload di periode ini (kolom GMV VIDEO BANK): {}', 'Total GMV of videos with GMV uploaded this period (VIDEO BANK GMV column): {1}'],
+    ['Total konten terpublikasi: {}', 'Total published content: {1}'], ['Total konten terpublikasi:', 'Total published content:'],
+    ['Total GMV per creator bulan ini (semua kolom minggu): {}', 'Total GMV per creator this month (all week columns): {1}'],
+    ['Video SV {} ({} dari target), GMV per video {}; sesi live {} ({} dari target), GMV per sesi {}.', 'SV videos {1} ({2} of target), GMV per video {3}; live sessions {4} ({5} of target), GMV per session {6}.'],
+    ['Video SV {}, GMV per video {}; sesi live {} ({} dari target), GMV per sesi {}.', 'SV videos {1}, GMV per video {2}; live sessions {3} ({4} of target), GMV per session {5}.'],
+    ['Video SV {}, GMV per video {}; sesi live {}, GMV per sesi {}.', 'SV videos {1}, GMV per video {2}; live sessions {3}, GMV per session {4}.'],
+    ['Video dengan GMV tertinggi diunggah oleh {} ({}) untuk produk {}', 'The highest-GMV video was uploaded by {1} ({2}) for the product {3}'],
+    ['{}, dari tab VIDEO BANK.', '{1}, from the VIDEO BANK tab.'],
+    ['dari {} creator yang posting sudah menghasilkan GMV', 'of {1} posting creators have generated GMV'], ['dari {} terdaftar', 'of {1} registered'],
+    ['target akuisisi {}, tercapai {}', 'acquisition target {1}, achieved {2}'], ['mulai {}', 'from {1}'], ['{} hari ber-GMV', '{1} days with GMV'], ['{} hari', '{1} days'],
+    ['naik {}', 'up {1}'], ['turun {}', 'down {1}'], ['tetap {}', 'unchanged {1}'], ['{} terjual', '{1} sold'],
+    ['total GMV {} dari target {} atau {} achievement (pace hari berjalan {}).', 'total GMV {1} against target {2} or {3} achievement (elapsed-day pace {4}).'],
+    ['total GMV {} dari target {} atau {} achievement.', 'total GMV {1} against target {2} or {3} achievement.'],
+    [/^(Ringkasan|Produk|Konten|Creator|Report|Proyeksi & Plan) ((?:Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember|Jan|Feb|Mar|Apr|Jun|Jul|Agu|Sep|Okt|Nov|Des)\b.*)$/,
+      (m, w, r) => ({ Ringkasan: 'Summary', Produk: 'Products', Konten: 'Content', Creator: 'Creators', Report: 'Report', 'Proyeksi & Plan': 'Projection & Plan' })[w] + ' ' + trCore(r)],
+    ['{} turun {} dibanding {}', '{1} down {2} vs {3}'], ['{} naik {} dibanding {}', '{1} up {2} vs {3}'], ['Perubahan dibanding {}', 'Change compared with {1}'],
+    ['{} menjadi channel penyumbang GMV terbesar ({}).', '{1} was the largest GMV channel ({2}).'],
+    ['Tertinggal ({})', 'Behind ({1})'], ['Sesuai target ({})', 'On target ({1})'], ['Sedikit di bawah ({})', 'Slightly below ({1})'], ['Kejar target {}', 'Chase the {1} target'],
+    ['{} menjadi produk terlaris dengan GMV {} ({} dari total produk) dan {} item terjual.', '{1} was the best-selling product with GMV {2} ({3} of total product GMV) and {4} items sold.'],
+    ['{} dengan GMV {} dan {} item terjual.', '{1} with GMV {2} and {3} items sold.'], ['{} dengan GMV {} dan {} item terjual', '{1} with GMV {2} and {3} items sold'],
+    ['Data s.d. minggu {}', 'Data through week {1}'], ['GMV s.d. minggu {}', 'GMV through week {1}'], ['GMV S.D. MINGGU {}', 'GMV THROUGH WEEK {1}'], ['Minggu {}', 'Week {1}'], ['minggu {}', 'week {1}'],
+    ['s.d. minggu {}', 'through week {1}'], ['s.d. {}', 'through {1}'], ['{} s.d. {}', '{1} to {2}'], ['{} sampai {}', '{1} to {2}'],
+    ['Target s.d. {}', 'Target through {1}'], ['target s.d. {}', 'target through {1}'], ['Realisasi {}', 'Actual {1}'], ['Kurang {}', 'Short {1}'], ['Lebih {}', 'Over {1}'],
+    ['Affiliate {}', 'Affiliate {1}'], ['Dashboard {} sedang disiapkan', 'Dashboard {1} is being prepared'], ['Laporan Performa', 'Performance Report'],
+    ['{} sedang aktif', '{1} active now'], ['Data per {}', 'Data as of {1}'], ['cut off sheet: {}', 'sheet cut-off: {1}'], ['Cut off {}', 'Cut-off {1}'],
+    ['GMV per minggu {}, data sampai {}.', 'Weekly GMV {1}, data up to {2}.'], ['{} pembanding', '{1} comparison'],
+  ];
+  // terjemahan halaman Proyeksi & Plan dan peta creator (user 17 Nov 2026)
+  Object.assign(EN, {
+    'Proyeksi & Plan': 'Projection & Plan', 'Peta creator: konten vs GMV': 'Creator map: content vs GMV', 'Skala GMV': 'GMV scale', 'Linear': 'Linear', 'Log': 'Log',
+    'Bintang': 'Star', 'Efisien': 'Efficient', 'Perlu coaching': 'Needs coaching', 'Potensi rendah': 'Low potential', 'Langkah:': 'Action:', 'Langkah': 'Action',
+    'Konten banyak, GMV tinggi': 'High content, high GMV', 'Konten sedikit, GMV tinggi': 'Low content, high GMV', 'Konten banyak, GMV rendah': 'High content, low GMV', 'Konten dan GMV sama-sama rendah': 'Both content and GMV are low',
+    'Pertahankan dan jaga agar tidak berhenti.': 'Maintain and keep them from stopping.', 'Dorong tambah frekuensi posting.': 'Push them to post more often.',
+    'Perbaiki kualitas konten dan pilihan produk.': 'Improve content quality and product choice.', 'Aktifkan atau evaluasi, cek kenapa belum jalan.': 'Activate or review; check why it has not taken off.',
+    'Peta creator, konten melawan GMV': 'Creator map, content versus GMV', 'Jumlah konten (video + live)': 'Content count (video + live)', 'Belum bisa dihitung.': 'Cannot be calculated yet.',
+    'Rincian konten (video/live) di sheet tidak terbaca, jadi peta konten vs GMV belum bisa dibuat.': 'Content details (video/live) in the sheet could not be read, so the content vs GMV map cannot be made yet.',
+    'Belum cukup creator yang posting dan ber-GMV di periode ini untuk dipetakan.': 'Not enough creators with posts and GMV in this period to map yet.',
+    'Satu titik = satu creator.': 'One dot = one creator.', 'Sumbu X = jumlah konten (video + live) di periode ini, sumbu Y = GMV.': 'X axis = content count (video + live) in this period, Y axis = GMV.',
+    'Garis putus-putus = median creator aktif (median konten creator yang posting, median GMV creator yang ber-GMV).': 'Dashed lines = median of active creators (median content of posting creators, median GMV of creators with GMV).',
+    'Klik titik untuk menyaring tabel ke creator itu.': 'Click a dot to filter the table to that creator.',
+    'Target bulan depan dalam Rp juta': 'Next month target in Rp million', 'Asumsi realisasi': 'Realization assumption', 'isi target': 'enter target',
+    'Asumsi = berapa persen dari potensi creator yang dianggap tercapai.': 'Assumption = what percentage of creator potential is counted as achieved.',
+    'Realisasi akhir bulan': 'Final monthly actual', 'Landing: pace rata-rata': 'Landing: average pace', 'Landing: pace 7 hari terakhir': 'Landing: last-7-day pace', 'GMV harian yang dibutuhkan': 'Daily GMV needed',
+    'Sheet belum punya target GMV bulan ini': 'The sheet has no GMV target for this month yet', 'Akhir bulan': 'Month end', 'Landing': 'Landing', 'Status landing': 'Landing status', 'KPI': 'KPI',
+    'Landing KPI konten': 'Content KPI landing', 'GMV kumulatif, proyeksi, dan target': 'Cumulative GMV, projection, and target',
+    'Realisasi kumulatif': 'Cumulative actual', 'Proyeksi pace rata-rata': 'Average-pace projection', 'Proyeksi pace 7 hari terakhir': 'Last-7-day-pace projection',
+    'Diisi manual': 'Entered manually', 'Sama dengan target bulan ini': 'Same as this month\'s target', 'Isi target di kotak atas': 'Enter the target in the box above', 'Realisasi bulan itu': 'Actual for that month',
+    'Pace rata-rata': 'Average pace', 'Selisih yang harus ditambah': 'Gap to add', 'Sudah di atas target': 'Already above target', 'Fokus pertahankan': 'Focus on maintaining', 'Ritme per minggu': 'Weekly pace',
+    'Creator yang perlu didorong': 'Creators to push', 'Konten/bln (setara)': 'Content/mo (equiv.)', 'GMV/bln (setara)': 'GMV/mo (equiv.)', 'Target dorongan': 'Push target', 'Kontribusi ke plan': 'Contribution to plan', 'Kumulatif': 'Cumulative',
+    'Aktifkan lagi': 'Reactivate', 'Naikkan posting': 'Increase posting', 'Coaching konten': 'Content coaching',
+    'Isi target bulan depan di kotak atas untuk melihat creator yang perlu didorong.': 'Enter next month\'s target in the box above to see which creators to push.',
+    'Prioritas: jaga creator utama dan dorong yang masih punya ruang tumbuh.': 'Priority: keep the key creators and push those with room to grow.',
+    'Belum cukup creator yang posting dan ber-GMV untuk menyusun rekomendasi.': 'Not enough creators with posts and GMV to build a recommendation.',
+    'Kumulatif = porsi selisih yang tertutup sampai baris itu.': 'Cumulative = share of the gap covered up to that row.',
+    'Target dorongan dibatasi sampai level creator papan atas (persentil 75), supaya tidak mengandalkan lonjakan yang tidak realistis.': 'The push target is capped at top-creator level (75th percentile) so the plan does not rely on unrealistic jumps.',
+    'Jaga creator utama': 'Protect key creators', 'Kebutuhan creator aktif': 'Active creators needed',
+    'Landing = perkiraan GMV di akhir bulan.': 'Landing = estimated GMV at month end.', 'Pace rata-rata = GMV per hari sejauh ini × jumlah hari bulan.': 'Average pace = GMV per day so far × days in the month.',
+    'Pace 7 hari terakhir memakai rata-rata 7 hari terbaru (butuh data harian), jadi lebih peka terhadap tren naik atau turun terbaru.': 'Last-7-day pace uses the latest 7-day average (needs daily data), so it reacts more to recent up or down trends.',
+    'Ini perkiraan linear, bukan jaminan.': 'This is a linear estimate, not a guarantee.',
+    'Potensi tiap creator dihitung dari pola konten dan GMV-nya sendiri: (1) Aktifkan lagi = GMV bulan lalu yang hilang;': "Each creator's potential is calculated from their own content and GMV pattern: (1) Reactivate = GMV lost since last month;",
+    '(2) Naikkan posting = tambah konten sampai median creator aktif, dengan GMV per konten miliknya;': '(2) Increase posting = add content up to the active-creator median at their own GMV per content item;',
+    '(3) Coaching = naikkan GMV per konten ke median.': '(3) Coaching = raise GMV per content item to the median.',
+    'Semua dikalikan asumsi realisasi.': 'All are multiplied by the realization assumption.', 'Ini estimasi untuk prioritas, bukan target resmi.': 'This is an estimate for prioritizing, not an official target.',
+  });
+  TPL.push(
+    ['Data s.d. {}, sisa {} hari.', 'Data through {1}, {2} days left.'], ['Bulan sudah selesai ({}).', 'Month finished ({1}).'], ['Proyeksi landing {}', 'Landing projection {1}'],
+    ['Kalau laju sekarang berlanjut, {} mendarat di {} ({} dari target), sudah di atas target.', 'If the current pace continues, {1} lands at {2} ({3} of target), already above target.'],
+    ['Kalau laju sekarang berlanjut, {} mendarat di {} ({} dari target), kurang {}.', 'If the current pace continues, {1} lands at {2} ({3} of target), short by {4}.'],
+    ['Target bulan {}', 'Monthly target {1}'], ['{} per hari × {} hari', '{1} per day × {2} days'], ['{} per hari (7 hari terakhir)', '{1} per day (last 7 days)'],
+    ['{} hari tersisa', '{1} days left'], ['{}× rata-rata sekarang', '{1}× the current average'], ['Target {} (Rp juta)', 'Target {1} (Rp million)'], ['Target {}', 'Target {1}'],
+    [/^Kosong = pakai target bulan ini(.*)\.$/, (m, x) => 'Empty = uses this month\'s target' + x + '.'],
+    ['Plan {}: siapa yang di-push', 'Plan {1}: who to push'], ['Dasar (landing {})', 'Baseline (landing {1})'], ['+{} dari dasar', '+{1} on the baseline'], ['{} per hari · {} hari', '{1} per day · {2} days'],
+    ['Landing {} sudah di atas target {}.', 'Landing {1} is already above the {2} target.'],
+    ['{} creator di bawah ini cukup untuk menutup selisih {} (dengan asumsi {} dari potensi tercapai).', 'The {1} creators below are enough to close the {2} gap (assuming {3} of potential is achieved).'],
+    ['Seluruh potensi creator yang ada ({} creator, {}) belum menutup selisih {}.', 'All existing creator potential ({1} creators, {2}) does not yet close the {3} gap.'],
+    ['Masih kurang {}, setara ± {} creator baru ber-GMV.', 'Still short by {1}, equal to ± {2} new creators with GMV.'], ['Masih kurang {}.', 'Still short by {1}.'],
+    ['Hubungi dan aktifkan lagi: {} bulan lalu, {} bulan ini.', 'Contact and reactivate: {1} last month, {2} this month.'],
+    ['Tidak di roster {}: {} bulan lalu. Masukkan kembali dan aktifkan.', 'Not in the {1} roster: {2} last month. Add back and activate.'],
+    ['Coaching konten dan pilihan produk: {} konten sebulan, GMV per konten {} (median {}).', 'Content and product-choice coaching: {1} content items a month, GMV per content item {2} (median {3}).'],
+    ['Naikkan posting dari {} ke {} konten sebulan.', 'Raise posting from {1} to {2} content items a month.'],
+    ['Konten dan GMV "setara" = angka {} dikali {}/{} (diproyeksikan ke sebulan penuh).', 'Content and GMV "equivalent" = {1} figures × {2}/{3} (projected to a full month).'],
+    ['Konten dan GMV "setara" = angka {}.', 'Content and GMV "equivalent" = {1} figures.'], ['Kontribusi ke plan = potensi × asumsi {}.', 'Contribution to plan = potential × assumption {1}.'],
+    ['Ada {} creator lain dengan total kontribusi {}.', 'There are {1} other creators with a total contribution of {2}.'],
+    ['{} creator teratas menyumbang {} dari GMV {}, konsentrasinya tinggi: kalau salah satu berhenti, target bulan depan ikut goyah.', 'The top {1} creators contribute {2} of {3} GMV, a high concentration: if one stops, next month\'s target wobbles too.'],
+    ['{} creator teratas menyumbang {} dari GMV {}.', 'The top {1} creators contribute {2} of {3} GMV.'],
+    ['Dengan rata-rata {} per creator ber-GMV (sekarang {} creator), target {} butuh ± {} creator ber-GMV.', 'At an average of {1} per creator with GMV (now {2} creators), the {3} target needs ± {4} creators with GMV.'],
+    ['Target akuisisi creator di sheet: {}, tercapai {}.', 'Creator acquisition target in the sheet: {1}, achieved {2}.'], ['Target akuisisi creator di sheet: {}.', 'Creator acquisition target in the sheet: {1}.'],
+    ['Tanggal ({})', 'Date ({1})'], ['{} creator aktif', '{1} active creators'],
+    ['garis putus-putus: median {} konten dan {} GMV', 'dashed lines: median {1} content items and {2} GMV'],
+    ['{} creator belum posting dan belum ada GMV tidak digambar', '{1} creators with no posts and no GMV are not drawn'], ['{} creator status posting belum diketahui tidak digambar', '{1} creators with unknown posting status are not drawn'],
+    ['{} creator ber-GMV Rp0 tidak tampil di skala log.', '{1} creators with GMV of Rp0 are not shown on the log scale.'], ['{} / konten', '{1} / content item'], ['{} per konten', '{1} per content item'], ['belum ada konten', 'no content yet'],
+    ['{} konten · {}', '{1} content · {2}'],
+  );
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // pola paling spesifik (teks tetap terpanjang) dicoba lebih dulu, supaya pola umum seperti "{} dari target {}" tidak memotong kalimat
+  // {} tidak boleh melewati batas kalimat (". X"), supaya kalimat panjang dipecah dulu dan tiap kalimat dicocokkan sendiri
+  const TPL_HOLE = '((?:(?!(?<!s\.d)[.;] [A-Z0-9"(]).)+?)';
+  const tplLit = (a) => (a instanceof RegExp ? a.source.replace(/\(\.\+\??\)|\[[^\]]*\][+*]?/g, '') : a.replace(/\{\}/g, '')).length;
+  const TPLC = TPL.slice().sort((x, y) => tplLit(y[0]) - tplLit(x[0])).map(([a, b]) => [a instanceof RegExp ? a : new RegExp('^' + reEsc(a).replace(/\\\{\\\}/g, TPL_HOLE) + '$'), b]);
   const MON = { Januari: 'January', Februari: 'February', Maret: 'March', April: 'April', Mei: 'May', Juni: 'June', Juli: 'July', Agustus: 'August',
     September: 'September', Oktober: 'October', November: 'November', Desember: 'December', Agu: 'Aug', Okt: 'Oct', Des: 'Dec' };
   const DAY = { Min: 'Sun', Sen: 'Mon', Sel: 'Tue', Rab: 'Wed', Kam: 'Thu', Jum: 'Fri', Sab: 'Sat' };
+  // aturan aman (tidak mengubah nama produk / username): bulan, hari, sel kosong, bentuk "minggu n"
   const EN_RX = [
     [/\b(Januari|Februari|Maret|Mei|Juni|Juli|Agustus|Oktober|Desember|Agu|Okt|Des)\b/g, (m) => MON[m]],
     [/\b(Min|Sen|Sel|Rab|Kam|Jum|Sab), /g, (m, d) => DAY[d] + ', '],
-    // judul halaman: "Ringkasan November 2026" (hanya di awal teks, supaya nama produk tidak ikut berubah)
-    [/^(\s*)(Ringkasan|Creator|Produk|Konten|Report|Rincian target)(?= )/, (m, sp, w) => sp + ({ Ringkasan: 'Summary', Creator: 'Creators', Produk: 'Products', Konten: 'Content', Report: 'Report', 'Rincian target': 'Target details' })[w]],
-    [/\bGMV s\.d\. minggu (\d)/gi, 'GMV through week $1'],
-    [/\bData s\.d\. minggu (\d)/g, 'Data through week $1'], [/\bMinggu (\d)\b/g, 'Week $1'], [/\bSebulan penuh\b/g, 'Full month'],
-    [/\bData per\b/g, 'Data as of'], [/\bcut off sheet\b/g, 'sheet cut-off'], [/\bbelum ada data\b/g, 'no data yet'], [/\b(\d+) hari\b/g, '$1 days'],
-    [/\bs\.d\./g, 'to'], [/\bpembanding\b/g, 'comparison'], [/\bPembanding\b/g, 'Comparison'], [/\bTanggal\b/g, 'Date'],
-    [/\bdari target\b/g, 'of target'], [/\bdari total GMV\b/g, 'of total GMV'], [/\bdari GMV\b/g, 'of GMV'], [/\bdari total\b/g, 'of total'],
-    [/\bbulan lalu\b/g, 'last month'], [/\bbulan ini\b/g, 'this month'], [/\bminggu ini\b/g, 'this week'], [/\bperiode ini\b/g, 'this period'],
-    [/\bBelum ada target\b/g, 'No target yet'], [/\bSesuai target\b/g, 'On target'], [/\bSedikit di bawah\b/g, 'Slightly below'], [/\bTertinggal\b/g, 'Behind'],
-    [/\bsesi live\b/g, 'live sessions'], [/\bkonten\b/g, 'content'], [/\bkreator\b/g, 'creators'], [/\bterdaftar\b/g, 'registered'],
-    [/\bnaik\b/g, 'up'], [/\bturun\b/g, 'down'], [/\btetap\b/g, 'unchanged'], [/\bestimasi\b/g, 'estimate'], [/\bperkiraan\b/g, 'estimate'],
-    [/\bmenit lalu\b/g, 'min ago'], [/\bjam lalu\b/g, 'h ago'], [/\bhari lalu\b/g, 'd ago'], [/\bsedang aktif\b/g, 'active now'],
-    [/\bminggu (\d)\b/g, 'week $1'], [/\bminggu yang sama\b/g, 'same weeks'],
-    [/\bdan\b/g, 'and'], [/\batau\b/g, 'or'], [/\bdengan\b/g, 'with'], [/\btanpa\b/g, 'without'], [/\bSemua\b/g, 'All'],
+    [/\b([A-Z]{1,3}\d+) kosong\b/g, '$1 empty'], [/\bs\.d\. minggu (\d)/gi, 'through week $1'], [/\bs\.d\. (W\d)/g, 'through $1'],
+    [/\bData s\.d\. minggu (\d)/g, 'Data through week $1'], [/\bSebulan penuh\b/g, 'Full month'], [/\bcut off sheet\b/g, 'sheet cut-off'],
+    [/\bbulan lalu\b/g, 'last month'], [/\bbulan ini\b/g, 'this month'], [/\bperiode ini\b/g, 'this period'], [/\bpembanding\b/g, 'comparison'],
+    [/\bmenit lalu\b/g, 'min ago'], [/\bjam lalu\b/g, 'h ago'], [/\bhari lalu\b/g, 'd ago'], [/\bsedang aktif\b/g, 'active now'], [/(\d) hari\b/g, '$1 days'],
   ];
-  function trText(s) {
-    const t = s.trim();
-    if (!t || !/[A-Za-z]/.test(t)) return s;
-    if (EN[t]) return s.replace(t, EN[t]);
-    let o = s;
-    for (const [rx, r] of EN_RX) o = o.replace(rx, r);
+  const TRC = new Map();
+  function trCore(t) {
+    if (!t || !/[A-Za-z]/.test(t)) return t;
+    if (EN[t]) return EN[t];
+    const hit = TRC.get(t); if (hit !== undefined) return hit;
+    let r = trWork(t);
+    if (TRC.size > 20000) TRC.clear();
+    TRC.set(t, r); return r;
+  }
+  function trWork(t) {
+    for (const [rx, en] of TPLC) { const m = t.match(rx); if (m) return typeof en === 'function' ? en(...m) : en.replace(/\{(\d+)\}/g, (_, i) => trCore(m[+i].trim())); }
+    const parts = t.split(/(?<!s\.d\.)(?<=[.;])\s+(?=[A-Z0-9"(%])/);  // "s.d." bukan akhir kalimat
+    if (parts.length > 1) { const r = parts.map(trCore).join(' '); if (r !== t) return r; }
+    let m = t.match(/^(\d+(?:\.\d+)?\.?|[A-Z]\.) (.+)$/);  // "3. Performa GMV", "01 GMV per Minggu"
+    if (m) { const r = trCore(m[2]); if (r !== m[2]) return m[1] + ' ' + r; }
+    m = t.match(/^(.*?)(:)\s*$/); if (m && EN[m[1]]) return EN[m[1]] + ':';
+    for (const sep of [' · ', ' — ', '  vs  ']) if (t.includes(sep)) { const r = t.split(sep).map((x) => trCore(x.trim())).join(sep); if (r !== t) return r; }
+    if (t.length < 90 && /, | dan /.test(t)) {  // daftar pendek: "GMV, video SV dan sesi live"
+      const ps = t.split(/, | dan /), tr = ps.map(trCore);
+      if (ps.every((x) => x.split(' ').length <= 4) && (tr.some((x, i) => x !== ps[i]) || /%/.test(t))) { const last = tr.pop(); return tr.length ? tr.join(', ') + ' and ' + last : last; }
+    }
+    let o = t; for (const [rx, r] of EN_RX) o = o.replace(rx, r);
     return o;
   }
-  const trSkip = (el) => !!(el && el.closest && el.closest('.rpt, script, style, [contenteditable="true"], .no-tr'));
+  function trText(s) {
+    if (LANG !== 'en' || typeof s !== 'string') return s;
+    const t = s.replace(/\s+/g, ' ').trim();
+    if (!t || !/[A-Za-z]/.test(t)) return s;
+    const r = trCore(t);
+    if (r === t) return s;
+    return (s.match(/^\s*/)[0] ? ' ' : '') + r + (s.match(/\s*$/)[0] ? ' ' : '');
+  }
+  const IN_EDIT = '[contenteditable="true"],[contenteditable=""]';
+  const trSkip = (el) => !!(el && el.closest && el.closest('script, style, .no-tr, textarea'));
   const trNode = (n) => { if (trSkip(n.parentElement)) return; const v = n.nodeValue, o = trText(v); if (o !== v) n.nodeValue = o; };
-  const trAttrs = (el) => { for (const a of ['placeholder', 'title', 'aria-label', 'data-tip']) { const v = el.getAttribute(a); if (v) { const o = trText(v); if (o !== v) el.setAttribute(a, o); } } };
+  const TR_ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip', 'data-ph'];
+  const trAttrs = (el) => { for (const a of TR_ATTRS) { const v = el.getAttribute(a); if (v) { const o = trText(v); if (o !== v) el.setAttribute(a, o); } } };
   function trTree(root) {
     if (LANG !== 'en' || !root) return;
     if (root.nodeType === 3) return trNode(root);
     if (root.nodeType !== 1 || trSkip(root)) return;
     trAttrs(root);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
-      { acceptNode: (n) => (n.nodeType === 1 && n.matches('.rpt, script, style, [contenteditable="true"], .no-tr') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+      { acceptNode: (n) => (n.nodeType === 1 && n.matches('script, style, .no-tr, textarea') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.nodeType === 3) trNode(n); else trAttrs(n); }
   }
+  // teks yang sedang diketik user di kotak editable report tidak diterjemahkan (hanya saat report digambar ulang)
+  const typing = (n) => { const p = n.nodeType === 1 ? n : n.parentElement; return !!(p && p.closest && p.closest(IN_EDIT) && document.activeElement && document.activeElement.closest && document.activeElement.closest(IN_EDIT)); };
   if (LANG === 'en') {
     trTree(document.body);
     new MutationObserver((ms) => {
       for (const m of ms) {
+        if (typing(m.target)) continue;
         if (m.type === 'characterData') trNode(m.target);
         else if (m.type === 'attributes') trAttrs(m.target);
         else m.addedNodes.forEach((n) => trTree(n));
       }
-    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label', 'data-tip'] });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: TR_ATTRS });
   }
   function fillLangSwitches() {
     document.querySelectorAll('[data-langsw]').forEach((el) => {
@@ -3737,7 +4351,7 @@
     }
     const i = monthIdx(state.sp.get('bulan'));
     const mo = S.data.months[i];
-    const w = weekParam(state.sp, mo, state.page);
+    const w = state.page === 'plan' ? 0 : weekParam(state.sp, mo, state.page);
 
     // simpan fokus & kursor biar input cari tidak kehilangan fokus saat render ulang
     const act = document.activeElement;
@@ -3749,7 +4363,7 @@
     if (!(act && act.type === 'date' && act.closest('#filters'))) renderFilters(state, mo, i);
     for (const c of Object.values(S.charts)) c.destroy();
     S.charts = {};
-    const fn = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, rincian: pageRincian, report: pageReport }[state.page];
+    const fn = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, plan: pagePlan, rincian: pageRincian, report: pageReport }[state.page];
     const out = mo._broken && state.page !== 'produk' ? brokenMonth(mo)
       : w && mo._na.includes(w) && state.page !== 'produk' ? naWeek(mo, w) : fn(mo, i, w, state.sp);
     const [html, charts] = Array.isArray(out) ? out : [out, null];
