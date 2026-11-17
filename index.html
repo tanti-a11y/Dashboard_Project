@@ -584,6 +584,55 @@
     .rpt .ed{outline:none;background:none}
     .rpt *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   }
+
+  /* ---------- tema brand, Tim Data Analyst, bahasa, pengguna aktif (user 17 Nov 2026) ---------- */
+  body.branded #app main{background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 14%,#fff) 0,color-mix(in srgb,var(--brand) 6%,var(--bg)) 380px,var(--bg) 900px)}
+  body.branded .topbar{background:var(--side-bg)}
+  .brandbar{display:none}
+  body.branded .brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 22px;padding:14px 18px;
+    border-radius:14px;background-color:var(--brand);background-position:center;background-size:cover;box-shadow:var(--card-shadow);min-height:80px}
+  .bb-left{display:flex;align-items:center;gap:14px;min-width:0}
+  .bb-logo{background:#fff;border-radius:10px;padding:8px 14px;display:grid;place-items:center;height:54px;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+  .bb-logo img{max-height:38px;max-width:150px;display:block}
+  .bb-name{color:#fff;font-weight:700;font-size:18px;text-shadow:0 1px 4px rgba(0,0,0,.45)}
+  .bb-right{display:flex;align-items:center;gap:10px}
+  .who{position:relative}
+  .side-blogo{display:none}
+  body.branded .side-blogo{display:grid;place-items:center;background:#fff;border-radius:10px;padding:10px;margin:16px 0 2px}
+  .side-blogo img{max-height:46px;max-width:100%;display:block}
+  .side-team{font-size:12px;color:var(--side-muted);line-height:1.4}
+  .side-team b{display:block;color:var(--side-ink);font-size:13px}
+  .langsw{display:inline-flex;border-radius:999px;background:rgba(255,255,255,.94);padding:3px;gap:2px;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+  .langsw button{border:0;background:none;border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;color:#333;min-height:30px}
+  .langsw button[aria-pressed="true"]{background:#000;color:#fff}
+  .who-chip{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;background:rgba(255,255,255,.94);padding:4px 12px 4px 4px;
+    font:inherit;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.14);color:#111;min-height:36px}
+  .who-dots{display:inline-flex}
+  .who-dots i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;color:#fff;background:#555;border:2px solid #fff;margin-left:-8px}
+  .who-dots i:first-child{margin-left:0}
+  .who-live{width:8px;height:8px;border-radius:50%;background:#0ca30c;display:inline-block}
+  .who-panel{position:absolute;right:0;top:calc(100% + 8px);width:min(420px,92vw);max-height:70vh;overflow:auto;background:#fff;color:#111;
+    border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.2);padding:14px;z-index:60;text-align:left}
+  .who-head{display:flex;justify-content:space-between;align-items:center}
+  .who-head h3{margin:0;font-size:15px}
+  .who-x{border:0;background:none;font-size:22px;cursor:pointer;line-height:1;padding:4px 8px}
+  .who-panel input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;margin:10px 0 4px}
+  .who-note{margin:0 0 6px;font-size:12px;color:#666}
+  .who-row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:8px;border-radius:8px;cursor:pointer;font:inherit;color:inherit}
+  .who-row:hover,.who-row[aria-current="true"]{background:#f2f2f4}
+  .who-row .av{width:32px;height:32px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+  .who-row .meta{min-width:0;flex:1;display:grid}
+  .who-row .em{font-size:12px;color:#666;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .who-row .st{font-size:12px;color:#777;white-space:nowrap}
+  .who-row .st.on{color:#0a8a0a;font-weight:700}
+  .who-hist{margin:0 0 8px 50px;font-size:13px}
+  .who-hist h4{margin:4px 0;font-size:13px}
+  .who-hist ul{list-style:none;margin:0;padding:0}
+  .who-hist li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed #e6e6e6}
+  .pk-tools{display:flex;align-items:center;gap:10px;margin-left:auto}
+  .pk-team{margin:36px 0 0;color:var(--muted);font-size:13px}
+  @media (max-width:820px){ body.branded .brandbar{padding:12px} .bb-logo{height:44px;padding:6px 10px} .bb-logo img{max-height:30px;max-width:110px} .bb-name{font-size:15px} .pk-tools{order:3;width:100%;justify-content:flex-end} }
+  @media print{ body.is-report .brandbar{display:none!important} }
 </style>
 </head>
 <body>
@@ -593,6 +642,7 @@
   <div class="login-card">
     <div class="login-head"><img src="logo-wei.png" alt="WEI (Warna Emas Indonesia)"></div>
     <div class="login-body">
+      <div data-langsw style="margin:0 0 14px"></div>
       <h1>Dashboard Affiliate</h1>
       <p>PZ Cussons, NPURE, Blood dan Hansaplast. Masuk dengan akun Google @warnaemasindonesia.com.</p>
       <div id="gbtn"></div>
@@ -606,6 +656,7 @@
   <header class="pk-top">
     <img src="logo-wei.png" alt="WEI (Warna Emas Indonesia)">
     <div class="user"><span class="avatar" id="pk-avatar" aria-hidden="true"></span><div style="min-width:0"><div class="uname" id="pk-uname"></div></div></div>
+    <div class="pk-tools"><div class="who" data-who></div><div data-langsw></div></div>
     <button type="button" class="btn-plain" data-action="logout">Keluar</button>
   </header>
   <main class="pk-main">
@@ -614,6 +665,7 @@
     <p class="pk-lead">Pilih brand untuk membuka dashboard-nya. Angka di kartu adalah bulan terakhir yang ada di sheet, dihitung dengan cara yang sama seperti halaman Ringkasan.</p>
     <div class="pk-grid" id="pk-grid" role="region" aria-roledescription="carousel" aria-label="Pilih brand"></div>
     <div class="pk-nav" id="pk-nav"></div>
+    <p class="pk-team">Dashboard ini dikelola oleh <b>Tim Data Analyst WEI</b></p>
   </main>
 </div>
 
@@ -625,16 +677,22 @@
   <div class="backdrop" id="backdrop"></div>
   <aside class="side" id="side" aria-label="Navigasi">
     <div class="side-logo"><img src="logo-wei.png" alt="WEI (Warna Emas Indonesia)"></div>
+    <div class="side-blogo" id="side-blogo"></div>
     <div class="side-brand" id="side-brand">Affiliate PZ Cussons</div>
     <a class="side-switch" href="#/">&larr; Ganti brand</a>
     <ul class="nav" id="nav"></ul>
     <div class="side-foot">
+      <div class="side-team"><span>Dikelola oleh</span><b>Tim Data Analyst · WEI</b></div>
       <div class="user"><span class="avatar" id="avatar" aria-hidden="true"></span><div style="min-width:0"><div class="uname" id="uname"></div><div class="me" id="me"></div></div></div>
       <button type="button" class="btn-plain" data-action="logout">Keluar</button>
     </div>
   </aside>
   <main>
     <div class="top">
+      <div class="brandbar" id="brandbar">
+        <div class="bb-left"><span class="bb-logo" id="bb-logo"></span><span class="bb-name" id="bb-name"></span></div>
+        <div class="bb-right"><div class="who" data-who></div><div data-langsw></div></div>
+      </div>
       <div class="tophead">
         <div id="tophead"><h1 class="ptitle">Affiliate PZ Cussons</h1></div>
         <div class="tophead-right">
@@ -1308,6 +1366,7 @@
     $('#me').textContent = S.me || '';
     setAvatar($('#avatar'), label);
     $('#side-brand').textContent = 'Affiliate ' + B().name;
+    applyBrandTheme(S.brand);
     const st = BRAND_DATA[S.brand];
     $('#stamp').textContent = S.data ? 'Data per ' + fmtStamp(S.data.generatedAt) + (st && st.stale ? ' (gagal diperbarui)' : '') : 'Belum ada data';
     $('#refresh-btn').hidden = !B().ready;
@@ -3431,6 +3490,213 @@
     }
   }
 
+  // ---------- Tema brand, Tim Data Analyst, bahasa, pengguna aktif (user 17 Nov 2026) ----------
+  const hexShade = (hex, f) => { const n = parseInt(hex.slice(1), 16);
+    return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f).toString(16).padStart(2, '0')).join(''); };
+  // warna sidebar & latar mengikuti tone logo brand; pita atas = foto brand (report-img/<brand>/header.jpg)
+  function applyBrandTheme(k) {
+    const root = document.documentElement.style, b = k && BRANDS[k];
+    document.body.classList.toggle('branded', !!b);
+    if (!b) { for (const v of ['--brand', '--side-bg']) root.removeProperty(v); return; }
+    root.setProperty('--brand', b.accent);
+    root.setProperty('--side-bg', hexShade(b.accent, 0.34));
+    const bb = $('#brandbar');
+    if (bb && bb.dataset.k !== k) {
+      bb.dataset.k = k;
+      bb.style.backgroundImage = `url(report-img/${k}/header.jpg)`;
+      $('#bb-logo').innerHTML = `<img src="${esc(b.logo)}" alt="${esc(b.name)}">`;
+      $('#bb-name').textContent = 'Affiliate ' + b.name;
+      $('#side-blogo').innerHTML = `<img src="${esc(b.logo)}" alt="${esc(b.name)}">`;
+    }
+  }
+
+  // ---------- bahasa: Indonesia (asli) / English. Terjemahan dipasang di atas tampilan yang sudah jadi (teks & label),
+  // supaya logika & angka tidak berubah. Dokumen report (PDF/PPT) tetap Bahasa Indonesia untuk klien.
+  const LANG = (() => { try { return localStorage.getItem('dash-lang') === 'en' ? 'en' : 'id'; } catch (e) { return 'id'; } })();
+  document.documentElement.lang = LANG;
+  const EN = {
+    'Ringkasan': 'Summary', 'Creator': 'Creators', 'Produk': 'Products', 'Konten': 'Content', 'Report': 'Report', 'Rincian target': 'Target details',
+    '← Ganti brand': '← Switch brand', 'Ganti brand': 'Switch brand', 'Keluar': 'Log out', 'Perbarui data': 'Refresh data', 'Belum ada data': 'No data yet',
+    'Dikelola oleh': 'Managed by', 'Tim Data Analyst · WEI': 'Data Analyst Team · WEI', 'Tim Data Analyst WEI': 'WEI Data Analyst Team',
+    'Dashboard ini dikelola oleh': 'This dashboard is managed by',
+    'Mau lihat brand mana?': 'Which brand do you want to see?', 'Dashboard Affiliate TikTok': 'TikTok Affiliate Dashboard', 'Dashboard Affiliate': 'Affiliate Dashboard',
+    'Pilih brand untuk membuka dashboard-nya. Angka di kartu adalah bulan terakhir yang ada di sheet, dihitung dengan cara yang sama seperti halaman Ringkasan.':
+      'Pick a brand to open its dashboard. Card figures are the latest month in the sheet, calculated the same way as the Summary page.',
+    'PZ Cussons, NPURE, Blood dan Hansaplast. Masuk dengan akun Google @warnaemasindonesia.com.': 'PZ Cussons, NPURE, Blood and Hansaplast. Sign in with your @warnaemasindonesia.com Google account.',
+    'Kebijakan privasi': 'Privacy policy', 'Buka dashboard': 'Open dashboard', 'Sedang disiapkan': 'Being prepared', 'Memuat ringkasan…': 'Loading summary…',
+    'Bulan': 'Month', 'Minggu': 'Week', 'Semua': 'All', 'Tanggal': 'Date', 'Pembanding': 'Comparison', 's.d.': 'to', 'Samakan bulan lalu': 'Match last month',
+    'Aktif': 'On', 'Nonaktif': 'Off', 'Kategori': 'Category', 'Semua kategori': 'All categories', 'Cari username': 'Search username', 'Cari produk': 'Search product',
+    'Cari nama atau ID produk': 'Search product name or ID', 'Semua channel': 'All channels', 'Utama: LS': 'Main: LS', 'Utama: SV': 'Main: SV', 'Utama: SL': 'Main: SL',
+    'Jenis': 'Type', 'Video SV': 'SV videos', 'Sesi live': 'Live sessions', 'Target': 'Target', 'Dari tanggal': 'From date', 'Sampai tanggal': 'To date',
+    'Pembanding dari tanggal': 'Comparison from', 'Pembanding sampai tanggal': 'Comparison to',
+    'Data di sheet perlu dicek.': 'Sheet data needs checking.', 'Membaca data dari sheet…': 'Reading data from the sheet…', 'Biasanya selesai dalam beberapa detik.': 'Usually done in a few seconds.',
+    'Gagal membaca sheet': 'Failed to read the sheet', 'Belum ada bulan yang bisa ditampilkan': 'No month to show yet', 'Data sudah diperbarui.': 'Data refreshed.', 'Memperbarui data…': 'Refreshing data…',
+    'Data harian belum ada untuk bulan ini, jadi periode mengikuti minggu.': 'No daily data for this month yet, so periods follow weeks.',
+    'Data produk tersedia per bulan': 'Product data is monthly only',
+    'Sesuai target': 'On target', 'Sedikit di bawah': 'Slightly below', 'Tertinggal': 'Behind', 'Belum ada target': 'No target yet', 'Belum ada pembanding': 'No comparison yet',
+    'On track': 'On track', 'Perlu perhatian': 'Needs attention', 'Kritis': 'Critical',
+    'Live Streaming': 'Live Streaming', 'Short Video': 'Short Video', 'Sharelink': 'Sharelink', 'Total': 'Total', 'Share': 'Share', 'Status': 'Status',
+    'Target periode': 'Period target', 'Target bulan': 'Monthly target', 'Target mingguan': 'Weekly target', 'Realisasi': 'Actual', 'Capaian': 'Achievement', 'Selisih': 'Difference',
+    'Rata-rata per creator ber-GMV': 'Average per creator with GMV', 'Creator posting': 'Posting creators', 'Posting dan ber-GMV': 'Posting with GMV',
+    'Lihat creator': 'See creators', 'Lihat creator ›': 'See creators ›', 'Lihat semua creator': 'See all creators', 'Lihat rincian': 'See details', 'Lihat rincian ›': 'See details ›',
+    'Lihat produk': 'See products', 'Lihat harian': 'See daily', 'Lihat status': 'See status', 'Lihat video': 'Watch video', 'Tonton video': 'Watch video', 'Buka TikTok': 'Open TikTok',
+    'Top 10 creator': 'Top 10 creators', 'Top 10 produk': 'Top 10 products', '10 Best Konten': 'Top 10 Content', 'Daftar creator': 'Creator list',
+    'Creator dengan konten terbanyak': 'Creators with the most content', 'Konten per creator': 'Content per creator', 'Konten per minggu': 'Content per week', 'Konten per hari': 'Content per day',
+    'Performa konten': 'Content performance', 'Video per kategori produk': 'Videos per product category', 'Video per kategori': 'Videos per category',
+    'GMV per channel': 'GMV per channel', 'GMV per channel dan sumber': 'GMV per channel and source', 'GMV per kategori': 'GMV per category', 'GMV total': 'Total GMV',
+    'Channel': 'Channel', 'Channel / sumber': 'Channel / source', 'Channel utama': 'Main channel', 'Sumber TAP': 'TAP source', 'Sumber SC': 'SC source',
+    'Penyumbang terbesar': 'Top contributor', 'Naik': 'Up', 'Turun': 'Down', 'Baru': 'New', 'Tetap': 'Unchanged', 'Naik paling banyak': 'Biggest increase', 'Turun paling banyak': 'Biggest decrease',
+    'Perubahan': 'Change', 'Perubahan GMV per produk': 'GMV change per product', 'Produk mana yang naik atau turun?': 'Which products went up or down?',
+    'Channel dan sumber mana yang naik atau turun?': 'Which channels and sources went up or down?', 'Creator: siapa yang menarik, siapa yang menahan?': 'Creators: who is driving, who is holding back?',
+    'Minggu mana yang meleset?': 'Which weeks missed?', 'Progres bulan': 'Month progress', 'Progres target bulanan': 'Monthly target progress', 'Status target': 'Target status',
+    'Ringkasan otomatis': 'Automatic summary', 'Kembali ke Ringkasan': 'Back to Summary', '← Kembali ke Ringkasan': '← Back to Summary',
+    'Jumlah': 'Count', 'Jumlah SV': 'SV count', 'Jumlah LS': 'LS count', 'Jumlah video': 'Videos', 'Jumlah live': 'Live sessions', 'Jumlah terjual': 'Units sold',
+    'Diupload': 'Uploaded', 'GMV video': 'Video GMV', 'Tidak terjual': 'Not sold', 'Tanpa kategori': 'Uncategorized', 'Hapus filter kategori': 'Clear category filter',
+    'Unduh Excel (.xlsx)': 'Download Excel (.xlsx)', 'Sebelumnya': 'Previous', 'Berikutnya': 'Next', 'Menu': 'Menu', 'Rincian': 'Details',
+    'Posting & ada GMV': 'Posting & has GMV', 'Posting, belum ada GMV': 'Posting, no GMV yet', 'Ada GMV tanpa posting': 'GMV without posting',
+    'Belum posting & belum ada GMV': 'Not posting & no GMV', 'Status posting belum diketahui': 'Posting status unknown', 'Ada GMV (posting atau tidak)': 'Has GMV (posting or not)',
+    'Tampilkan semua creator': 'Show all creators', 'Semua creator di roster': 'All creators in roster', 'Semua di roster': 'All in roster',
+    'Buat analisis AI': 'Create AI analysis', 'Tulis ulang dengan AI': 'Rewrite with AI', 'AI sedang menulis…': 'AI is writing…', 'Unduh PDF': 'Download PDF', 'Unduh PPT': 'Download PPT',
+    'Kembalikan teks': 'Restore text', 'PPT sudah diunduh.': 'PPT downloaded.', 'Menyiapkan PPT…': 'Preparing PPT…',
+    'Teks analisis saat ini dibuat otomatis dari angka. Klik "Buat analisis AI" untuk versi AI.': 'Analysis text is generated automatically from the numbers. Click "Create AI analysis" for an AI version.',
+    'Teks berlatar kuning bisa diedit sebelum diunduh.': 'Yellow-highlighted text can be edited before downloading.',
+    'Sedang aktif': 'Active now', 'sedang aktif': 'active now', 'Pengguna dashboard': 'Dashboard users', 'Cari email…': 'Search email…', 'Riwayat akses': 'Access history',
+    'aktif sekarang': 'active now', 'Belum ada riwayat.': 'No history yet.', 'Pilih brand': 'Brand picker', 'Halaman pilih brand': 'Brand picker',
+    'Riwayat akses belum aktif: penyimpanan (Upstash Redis) belum dipasang di Vercel.': 'Access history is not active yet: storage (Upstash Redis) is not set up on Vercel.',
+    'tanggal yang sama bulan lalu': 'same dates last month', 'minggu yang sama bulan lalu': 'same weeks last month', 'bulan lalu penuh': 'full last month',
+    'belum ada pembanding': 'no comparison yet', 'Tidak ada pengguna yang cocok.': 'No matching users.', 'Memuat…': 'Loading…',
+    'Anda': 'You', 'Tutup': 'Close', 'Klik nama untuk melihat riwayat aksesnya.': 'Click a name to see their access history.',
+  };
+  const MON = { Januari: 'January', Februari: 'February', Maret: 'March', April: 'April', Mei: 'May', Juni: 'June', Juli: 'July', Agustus: 'August',
+    September: 'September', Oktober: 'October', November: 'November', Desember: 'December', Agu: 'Aug', Okt: 'Oct', Des: 'Dec' };
+  const DAY = { Min: 'Sun', Sen: 'Mon', Sel: 'Tue', Rab: 'Wed', Kam: 'Thu', Jum: 'Fri', Sab: 'Sat' };
+  const EN_RX = [
+    [/\b(Januari|Februari|Maret|Mei|Juni|Juli|Agustus|Oktober|Desember|Agu|Okt|Des)\b/g, (m) => MON[m]],
+    [/\b(Min|Sen|Sel|Rab|Kam|Jum|Sab), /g, (m, d) => DAY[d] + ', '],
+    // judul halaman: "Ringkasan November 2026" (hanya di awal teks, supaya nama produk tidak ikut berubah)
+    [/^(\s*)(Ringkasan|Creator|Produk|Konten|Report|Rincian target)(?= )/, (m, sp, w) => sp + ({ Ringkasan: 'Summary', Creator: 'Creators', Produk: 'Products', Konten: 'Content', Report: 'Report', 'Rincian target': 'Target details' })[w]],
+    [/\bGMV s\.d\. minggu (\d)/gi, 'GMV through week $1'],
+    [/\bData s\.d\. minggu (\d)/g, 'Data through week $1'], [/\bMinggu (\d)\b/g, 'Week $1'], [/\bSebulan penuh\b/g, 'Full month'],
+    [/\bData per\b/g, 'Data as of'], [/\bcut off sheet\b/g, 'sheet cut-off'], [/\bbelum ada data\b/g, 'no data yet'], [/\b(\d+) hari\b/g, '$1 days'],
+    [/\bs\.d\./g, 'to'], [/\bpembanding\b/g, 'comparison'], [/\bPembanding\b/g, 'Comparison'], [/\bTanggal\b/g, 'Date'],
+    [/\bdari target\b/g, 'of target'], [/\bdari total GMV\b/g, 'of total GMV'], [/\bdari GMV\b/g, 'of GMV'], [/\bdari total\b/g, 'of total'],
+    [/\bbulan lalu\b/g, 'last month'], [/\bbulan ini\b/g, 'this month'], [/\bminggu ini\b/g, 'this week'], [/\bperiode ini\b/g, 'this period'],
+    [/\bBelum ada target\b/g, 'No target yet'], [/\bSesuai target\b/g, 'On target'], [/\bSedikit di bawah\b/g, 'Slightly below'], [/\bTertinggal\b/g, 'Behind'],
+    [/\bsesi live\b/g, 'live sessions'], [/\bkonten\b/g, 'content'], [/\bkreator\b/g, 'creators'], [/\bterdaftar\b/g, 'registered'],
+    [/\bnaik\b/g, 'up'], [/\bturun\b/g, 'down'], [/\btetap\b/g, 'unchanged'], [/\bestimasi\b/g, 'estimate'], [/\bperkiraan\b/g, 'estimate'],
+    [/\bmenit lalu\b/g, 'min ago'], [/\bjam lalu\b/g, 'h ago'], [/\bhari lalu\b/g, 'd ago'], [/\bsedang aktif\b/g, 'active now'],
+    [/\bminggu (\d)\b/g, 'week $1'], [/\bminggu yang sama\b/g, 'same weeks'],
+    [/\bdan\b/g, 'and'], [/\batau\b/g, 'or'], [/\bdengan\b/g, 'with'], [/\btanpa\b/g, 'without'], [/\bSemua\b/g, 'All'],
+  ];
+  function trText(s) {
+    const t = s.trim();
+    if (!t || !/[A-Za-z]/.test(t)) return s;
+    if (EN[t]) return s.replace(t, EN[t]);
+    let o = s;
+    for (const [rx, r] of EN_RX) o = o.replace(rx, r);
+    return o;
+  }
+  const trSkip = (el) => !!(el && el.closest && el.closest('.rpt, script, style, [contenteditable="true"], .no-tr'));
+  const trNode = (n) => { if (trSkip(n.parentElement)) return; const v = n.nodeValue, o = trText(v); if (o !== v) n.nodeValue = o; };
+  const trAttrs = (el) => { for (const a of ['placeholder', 'title', 'aria-label', 'data-tip']) { const v = el.getAttribute(a); if (v) { const o = trText(v); if (o !== v) el.setAttribute(a, o); } } };
+  function trTree(root) {
+    if (LANG !== 'en' || !root) return;
+    if (root.nodeType === 3) return trNode(root);
+    if (root.nodeType !== 1 || trSkip(root)) return;
+    trAttrs(root);
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+      { acceptNode: (n) => (n.nodeType === 1 && n.matches('.rpt, script, style, [contenteditable="true"], .no-tr') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.nodeType === 3) trNode(n); else trAttrs(n); }
+  }
+  if (LANG === 'en') {
+    trTree(document.body);
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        if (m.type === 'characterData') trNode(m.target);
+        else if (m.type === 'attributes') trAttrs(m.target);
+        else m.addedNodes.forEach((n) => trTree(n));
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label', 'data-tip'] });
+  }
+  function fillLangSwitches() {
+    document.querySelectorAll('[data-langsw]').forEach((el) => {
+      el.className = 'langsw no-tr';
+      el.setAttribute('role', 'group'); el.setAttribute('aria-label', LANG === 'en' ? 'Language' : 'Bahasa');
+      el.innerHTML = [['id', 'ID'], ['en', 'EN']].map(([v, t]) => `<button type="button" data-lang="${v}" aria-pressed="${LANG === v}" title="${v === 'id' ? 'Bahasa Indonesia' : 'English'}">${t}</button>`).join('');
+    });
+  }
+  fillLangSwitches();
+
+  // ---------- pengguna yang sedang mengakses + riwayat per email (/api/presence; butuh Upstash Redis di Vercel) ----------
+  const PR = { data: null, off: false, open: false, q: '', sel: '', hist: null, last: '', at: 0 };
+  const PAGE_LABEL = { ringkasan: 'Ringkasan', creator: 'Creator', produk: 'Produk', konten: 'Konten', report: 'Report', rincian: 'Rincian target', '': 'Pilih brand' };
+  const whereText = (u) => (u.b === 'picker' || !BRANDS[u.b] ? 'Pilih brand' : `${BRANDS[u.b].name} · ${PAGE_LABEL[u.p] || u.p}`);
+  const agoText = (t) => { const d = Math.max(0, Math.round(((PR.data && PR.data.now) || Date.now() / 1000) - t));
+    return d < 300 ? 'aktif sekarang' : d < 3600 ? `${Math.round(d / 60)} menit lalu` : d < 86400 ? `${Math.round(d / 3600)} jam lalu` : `${Math.round(d / 86400)} hari lalu`; };
+  const avColor = (e) => { let h = 0; for (const ch of e) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 45% 38%)`; };
+  const initial = (u) => ((u.n || u.e || '?').trim().charAt(0) || '?').toUpperCase();
+  async function presencePing() {
+    if (!S.me || PR.off) return;
+    const brand = S.brand || 'picker', page = S.brand ? readState().page : '', key = brand + '|' + page;
+    const nav = key !== PR.last;
+    PR.last = key; PR.at = Date.now();
+    try {
+      const r = await fetch('/api/presence', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brand, page, nav }) });
+      if (r.status === 503) { PR.off = true; return renderWho(); }
+      if (r.ok) { PR.data = await r.json(); renderWho(); }
+    } catch (e) { /* jaringan: coba lagi di detak berikutnya */ }
+  }
+  // dipanggil tiap render: kirim hanya kalau pindah brand/halaman atau sudah > 50 detik
+  function presenceMaybe() {
+    const key = (S.brand || 'picker') + '|' + (S.brand ? readState().page : '');
+    if (key !== PR.last || Date.now() - PR.at > 50000) presencePing();
+  }
+  setInterval(() => { if (document.visibilityState === 'visible' && S.me) presencePing(); }, 60000);
+  function renderWho() {
+    const d = PR.data, act = d ? d.active : [], q = PR.q.toLowerCase();
+    const chip = PR.off ? '' : `<button type="button" class="who-chip" data-who-toggle aria-expanded="${PR.open}">
+        <span class="who-dots">${act.slice(0, 4).map((u) => `<i style="background:${avColor(u.e)}" title="${esc(u.n || u.e)}">${esc(initial(u))}</i>`).join('') || '<i>·</i>'}</span>
+        <span class="who-live"></span> ${act.length} sedang aktif</button>`;
+    const list = d ? d.users.filter((u) => !q || u.e.includes(q) || (u.n || '').toLowerCase().includes(q)) : [];
+    const panel = !PR.open ? '' : `<div class="who-panel" role="dialog" aria-label="Pengguna dashboard">
+        <div class="who-head"><h3>Pengguna dashboard</h3><button type="button" class="who-x" data-who-toggle aria-label="Tutup">×</button></div>
+        <input type="search" class="no-tr-v" id="who-q" placeholder="Cari email…" value="${esc(PR.q)}">
+        <p class="who-note">Klik nama untuk melihat riwayat aksesnya.</p>
+        ${list.map((u) => `<button type="button" class="who-row" data-who-email="${esc(u.e)}" aria-current="${PR.sel === u.e}">
+          <span class="av" style="background:${avColor(u.e)}">${esc(initial(u))}</span>
+          <span class="meta"><b>${esc(u.n || u.e.split('@')[0])}${S.me && u.e === S.me.toLowerCase() ? ' (Anda)' : ''}</b><span class="em no-tr">${esc(u.e)}</span><span class="em">${esc(whereText(u))}</span></span>
+          <span class="st ${agoText(u.t) === 'aktif sekarang' ? 'on' : ''}">${esc(agoText(u.t))}</span></button>
+          ${PR.sel === u.e ? `<div class="who-hist">${!PR.hist ? '<p class="muted">Memuat…</p>' : PR.hist.length
+            ? `<h4>Riwayat akses</h4><ul>${PR.hist.map((h) => `<li><span>${esc(whereText(h))}</span><span class="muted">${esc(new Date(h.t * 1000).toLocaleString(LANG === 'en' ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span></li>`).join('')}</ul>`
+            : '<p class="muted">Belum ada riwayat.</p>'}</div>` : ''}`).join('') || '<p class="muted">Tidak ada pengguna yang cocok.</p>'}
+      </div>`;
+    document.querySelectorAll('[data-who]').forEach((el) => {
+      const focus = document.activeElement && document.activeElement.id === 'who-q', pos = focus ? document.activeElement.selectionStart : null;
+      el.innerHTML = chip + panel;
+      if (focus) { const i = el.querySelector('#who-q'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) { /* */ } } }
+    });
+  }
+  async function loadHistory(email) {
+    PR.sel = PR.sel === email ? '' : email; PR.hist = null; renderWho();
+    if (!PR.sel) return;
+    try {
+      const r = await fetch('/api/presence?email=' + encodeURIComponent(email), { credentials: 'same-origin' });
+      const b = await r.json();
+      if (PR.sel === email) { PR.hist = r.ok ? b.history || [] : []; renderWho(); }
+    } catch (e) { if (PR.sel === email) { PR.hist = []; renderWho(); } }
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-lang], [data-who-toggle], [data-who-email]');
+    if (!t) { if (PR.open && !e.target.closest('.who-panel')) { PR.open = false; renderWho(); } return; }
+    if (t.dataset.lang) {
+      if (t.dataset.lang !== LANG) { try { localStorage.setItem('dash-lang', t.dataset.lang); } catch (err) { /* */ } location.reload(); }
+      return;
+    }
+    if (t.hasAttribute('data-who-toggle')) { PR.open = !PR.open; if (PR.open) presencePing(); renderWho(); return; }
+    if (t.dataset.whoEmail) loadHistory(t.dataset.whoEmail);
+  });
+  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'who-q') { PR.q = e.target.value; renderWho(); } });
+
   // ---------- render ----------
   function render() {
     const state = readState();
@@ -3488,6 +3754,7 @@
       if (sel != null && el.setSelectionRange) try { el.setSelectionRange(sel, sel); } catch (e) { /* select tidak punya kursor */ }
     }
     document.title = `${ROUTES[state.page]} · Affiliate ${b.name}`;
+    presenceMaybe();
   }
 
   // ---------- data & login ----------
@@ -3589,7 +3856,9 @@
     for (const c of Object.values(S.charts)) c.destroy();
     S.charts = {}; S.brand = null; S.data = null; S.error = null;
     $('#login').hidden = true; $('#app').hidden = true; $('#picker').hidden = false;
+    applyBrandTheme(null);
     renderPicker();
+    presenceMaybe();
     window.scrollTo(0, 0);
     $('#pk-hello').focus({ preventScroll: true });
     const ep = S.epoch;
