@@ -16,7 +16,7 @@
     --line:#e4e4e7; --rule:#000000;
     --inv-bg:#000000; --inv-ink:#ffffff; --inv-muted:#c6cbc7; --inv-track:rgba(255,255,255,.28);
     --inv-box:rgba(255,255,255,.09); --wm-filter:brightness(0) invert(1);
-    --ls:#2a78d6; --sv:#eb6834; --sl:#1baf7a; --up:#2a78d6; --down:#e34948;
+    --chart:#000000; --ls:#2a78d6; --sv:#eb6834; --sl:#1baf7a; --up:#2a78d6; --down:#e34948;
     --good:#0ca30c; --warn:#fab219; --crit:#d03b3b; --gold:#ffd700; --focus:#000000;
     --side-bg:#000000; --side-ink:#ffffff; --side-muted:#c6cbc7; --side-line:rgba(255,255,255,.18);
     /* kartu "melayang" (permintaan user, mengikuti Shopee Seller Centre): bayangan halus HANYA di kartu isi,
@@ -93,7 +93,7 @@
   .chip{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 14px;
     cursor:pointer;min-height:38px;white-space:nowrap}
   .chip:hover{border-color:var(--rule)}
-  .chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+  .chip[aria-pressed="true"]{background:var(--chart);color:var(--panel);border-color:var(--chart)}
   .chip:disabled{opacity:.45;cursor:not-allowed}
   .fnote{font-size:13px;color:var(--muted)}
   .field{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 10px;min-height:38px}
@@ -270,7 +270,7 @@
   .stats{display:flex;flex-wrap:wrap;gap:8px}
   .stat{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:10px 14px;text-align:left;cursor:pointer;min-width:150px}
   .stat:hover{border-color:var(--rule)}
-  .stat[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+  .stat[aria-pressed="true"]{background:var(--chart);color:var(--panel);border-color:var(--chart)}
   .stat b{display:block;font-size:22px}
   .stat span{font-size:13px}
   .stat.static{cursor:default}
@@ -313,7 +313,7 @@
   .state{margin-top:24px;padding:20px;border:1px solid var(--line);background:var(--panel);border-radius:8px}
   .state h2{margin-bottom:8px}
   .loadbar{height:3px;background:var(--line);overflow:hidden;margin-top:14px}
-  .loadbar::after{content:"";display:block;height:100%;width:30%;background:var(--ink)}
+  .loadbar::after{content:"";display:block;height:100%;width:30%;background:var(--chart)}
 
   .backdrop{display:none}
   @media (max-width: 900px){
@@ -538,7 +538,7 @@
   .rpt-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px}
   .rpt-bar .note{color:var(--muted);font-size:13px;flex:1;min-width:220px}
   .rpt-btn{border:1px solid var(--ink);background:var(--panel);color:var(--ink);border-radius:6px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
-  .rpt-btn.pri{background:var(--ink);color:var(--panel)}
+  .rpt-btn.pri{background:var(--chart);color:var(--panel)}
   .rpt-btn[disabled]{opacity:.55;cursor:progress}
   .rpt-msg{font-size:13px;margin:0 0 14px;color:var(--ink2)}
   .rpt{--rpt:#d0342c;max-width:210mm;margin:0 auto 40px;background:#fff;color:#1a1a1a;box-shadow:0 1px 4px rgba(0,0,0,.15);padding:16mm 15mm;
@@ -725,11 +725,15 @@
   // brand yang bisa dipilih; server juga punya daftar tetap (api/data.py BRANDS). ready=false -> belum ada angka
   // nama sheet/tab sengaja tidak di sini: datang dari /api/data (S.data.sheet / .tab) setelah login
   const BRANDS = {
-    cussons: { name: 'PZ Cussons', logo: 'logo-cussons.webp', w: 237, h: 167, logoH: '112px', accent: '#e31b23', ready: true },
-    npure: { name: 'NPURE', logo: 'logo-npure.png', w: 620, h: 288, logoH: '150px', accent: '#1e5631', ready: true, npureStyle: true },
-    blood: { name: 'Blood', logo: 'logo-blood.png', w: 600, h: 176, logoH: '96px', accent: '#d2362b', ready: true, npureStyle: true },
+    cussons: { name: 'PZ Cussons', logo: 'logo-cussons.webp', w: 237, h: 167, logoH: '112px', accent: '#e31b23', ready: true,
+      pal: { chart: '#b3151c', ls: '#f2777b', sv: '#e31b23', sl: '#a3a3a3', inv: '#3d0709' } },
+    npure: { name: 'NPURE', logo: 'logo-npure.png', w: 620, h: 288, logoH: '150px', accent: '#1e5631', ready: true, npureStyle: true,
+      pal: { chart: '#1e5631', ls: '#9fd6a3', sv: '#3f8f52', sl: '#2f8a80', inv: '#0d2616' } },
+    blood: { name: 'Blood', logo: 'logo-blood.png', w: 600, h: 176, logoH: '96px', accent: '#d2362b', ready: true, npureStyle: true,
+      pal: { chart: '#a8281f', ls: '#f08a7e', sv: '#d2362b', sl: '#e9a83a', inv: '#3a0e0b' } },
     // logo: Wikimedia Commons "Hansaplast Logo 2020.svg" (public domain, merek dagang Beiersdorf), PNG 960px
-    hansaplast: { name: 'Hansaplast', logo: 'logo-hansaplast.png', w: 960, h: 351, logoH: '90px', accent: '#2b2a7b', ready: true },
+    hansaplast: { name: 'Hansaplast', logo: 'logo-hansaplast.png', w: 960, h: 351, logoH: '90px', accent: '#2b2a7b', ready: true,
+      pal: { chart: '#2b2a7b', ls: '#8e9cf2', sv: '#4a58d0', sl: '#e2373f', inv: '#13123a' } },
   };
   // epoch naik tiap login/logout: respons yang datang setelahnya dibuang (tidak tercampur ke sesi baru)
   const S = { data: null, brand: null, epoch: 0, me: null, name: '', pic: '', charts: {}, open: new Set(), dayPick: 'all', loading: false, error: null, lastRefresh: 0 };
@@ -1220,7 +1224,7 @@
   // grafik garis GMV per hari (LS, SV, SL, Total; opsional garis putus-putus total pembanding, disejajarkan per hari ke-n)
   // pick = 'all' (LS, SV, SL, Total) atau satu garis ('ls'|'sv'|'sl'|'total'; pembanding ikut garis itu);
   // until = jumlah hari pertama yang ada datanya (sisanya null, bukan Rp0 palsu)
-  const DAY_LINES = { ls: ['Live Streaming (LS)', '--ls', 2], sv: ['Short Video (SV)', '--sv', 2], sl: ['Sharelink (SL)', '--sl', 2], total: ['Total', '--ink', 3] };
+  const DAY_LINES = { ls: ['Live Streaming (LS)', '--ls', 2], sv: ['Short Video (SV)', '--sv', 2], sl: ['Sharelink (SL)', '--sl', 2], total: ['Total', '--chart', 3] };
   const dayVal = (t, p) => (p === 'total' ? t[0] + t[1] + t[2] : t[['ls', 'sv', 'sl'].indexOf(p)]);
   function lineDaily(id, dates, rows, cmp, pick = 'all', until = rows.length) {
     const o = baseOptions();
@@ -2425,7 +2429,7 @@
       if (met === 4) o.scales.x.ticks.precision = 0;
       o.plugins.tooltip.callbacks.label = (ctx) => ` GMV ${rpFull(top[ctx.dataIndex][3])} · ${int(top[ctx.dataIndex][4])} terjual`;
       o.plugins.tooltip.callbacks.title = (items) => top[items[0].dataIndex][1];
-      chart('ch-top', { type: 'bar', data: { labels: top.map((pr) => pr[1]), datasets: [{ label: unit, data: top.map((pr) => pr[met]), backgroundColor: css('--ink'), maxBarThickness: 22 }] }, options: o });
+      chart('ch-top', { type: 'bar', data: { labels: top.map((pr) => pr[1]), datasets: [{ label: unit, data: top.map((pr) => pr[met]), backgroundColor: css('--chart'), maxBarThickness: 22 }] }, options: o });
     };
     return [html, charts];
   }
@@ -2494,8 +2498,8 @@
       if (met === 'qty') o.scales.x.ticks.precision = 0;
       o.plugins.tooltip.callbacks.label = (ctx) => ` GMV ${rpFull(top[ctx.dataIndex].gmv)} · ${int(top[ctx.dataIndex].qty)} terjual`;
       o.plugins.tooltip.callbacks.title = (items) => top[items[0].dataIndex].name;
-      if (top.length) chart('ch-top', { type: 'bar', data: { labels: top.map((r) => r.name), datasets: [{ label: unit, data: top.map((r) => r[met]), backgroundColor: css('--ink'), maxBarThickness: 22 }] }, options: o });
-      if (!noCat() && cats.length) chart('ch-cat', { type: 'bar', data: { labels: cats.map((c) => c[0]), datasets: [{ label: 'GMV', data: cats.map((c) => c[1]), backgroundColor: css('--ink'), maxBarThickness: 22 }] }, options: baseOptions(rp, true) });
+      if (top.length) chart('ch-top', { type: 'bar', data: { labels: top.map((r) => r.name), datasets: [{ label: unit, data: top.map((r) => r[met]), backgroundColor: css('--chart'), maxBarThickness: 22 }] }, options: o });
+      if (!noCat() && cats.length) chart('ch-cat', { type: 'bar', data: { labels: cats.map((c) => c[0]), datasets: [{ label: 'GMV', data: cats.map((c) => c[1]), backgroundColor: css('--chart'), maxBarThickness: 22 }] }, options: baseOptions(rp, true) });
     };
     return [html, charts];
   }
@@ -2571,10 +2575,10 @@
       o.scales.y.ticks.callback = function (v, idx) { return wrapLabel(top[idx][1], labelChars(this.chart.width)); };
       o.plugins.tooltip.callbacks.label = (ctx) => ` GMV ${rpFull(ctx.parsed.x)} · ${int(top[ctx.dataIndex][4])} terjual`;
       o.plugins.tooltip.callbacks.title = (items) => top[items[0].dataIndex][1];
-      chart('ch-top', { type: 'bar', data: { labels: top.map((p) => p[1]), datasets: [{ label: 'GMV', data: top.map((p) => p[3]), backgroundColor: css('--ink'), maxBarThickness: 22 }] }, options: o });
+      chart('ch-top', { type: 'bar', data: { labels: top.map((p) => p[1]), datasets: [{ label: 'GMV', data: top.map((p) => p[3]), backgroundColor: css('--chart'), maxBarThickness: 22 }] }, options: o });
       if (noCat()) return;
       const o2 = baseOptions(rp, true);
-      chart('ch-cat', { type: 'bar', data: { labels: cats.map((c) => c[0]), datasets: [{ label: 'GMV', data: cats.map((c) => c[1]), backgroundColor: css('--ink'), maxBarThickness: 22 }] }, options: o2 });
+      chart('ch-cat', { type: 'bar', data: { labels: cats.map((c) => c[0]), datasets: [{ label: 'GMV', data: cats.map((c) => c[1]), backgroundColor: css('--chart'), maxBarThickness: 22 }] }, options: o2 });
     };
     return [html, charts];
   }
@@ -2746,7 +2750,7 @@
       if (catList.length) {
         const o2 = baseOptions(int, true);
         o2.scales.x.ticks.precision = 0;  // jumlah video: sumbu bilangan bulat
-        chart('ch-vcat', { type: 'bar', data: { labels: catList.map((c) => c[0]), datasets: [{ label: 'Video', data: catList.map((c) => c[1]), backgroundColor: css('--ink'), maxBarThickness: 22 }] }, options: o2 });
+        chart('ch-vcat', { type: 'bar', data: { labels: catList.map((c) => c[0]), datasets: [{ label: 'Video', data: catList.map((c) => c[1]), backgroundColor: css('--chart'), maxBarThickness: 22 }] }, options: o2 });
       }
     };
     return [html, charts];
@@ -3497,8 +3501,11 @@
   function applyBrandTheme(k) {
     const root = document.documentElement.style, b = k && BRANDS[k];
     document.body.classList.toggle('branded', !!b);
-    if (!b) { for (const v of ['--brand', '--side-bg']) root.removeProperty(v); return; }
+    const PV = { chart: '--chart', ls: '--ls', sv: '--sv', sl: '--sl', inv: '--inv-bg' };
+    if (!b) { for (const v of ['--brand', '--side-bg', ...Object.values(PV)]) root.removeProperty(v); return; }
     root.setProperty('--brand', b.accent);
+    // grafik, chip aktif, panel gelap & tooltip ikut palet brand (user 17 Nov 2026)
+    for (const [k2, v] of Object.entries(PV)) if (b.pal && b.pal[k2]) root.setProperty(v, b.pal[k2]);
     root.setProperty('--side-bg', hexShade(b.accent, 0.34));
     const bb = $('#brandbar');
     if (bb && bb.dataset.k !== k) {
