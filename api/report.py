@@ -49,7 +49,7 @@ BENTUK JSON:
  "aksi": "aksi prioritas (maks 8 kata)",
  "kpi": "catatan untuk tabel KPI",
  "pembanding": "analisis perbandingan periode ini vs pembanding (pakai DATA.perbandingan; kalau null tulis bahwa belum ada pembanding)",
- "gmv": "analisis GMV per minggu, termasuk pace/proyeksi bila ada",
+ "gmv": "analisis GMV per minggu, termasuk pace/proyeksi bila ada; kalau DATA.komisi tidak null, sebut juga total komisi dan persentasenya terhadap GMV (persenDariGmv)",
  "channel": "analisis kontribusi channel LS/SV/SL",
  "konten": "analisis capaian konten video & live, GMV per konten",
  "video": "insight video terbaik",

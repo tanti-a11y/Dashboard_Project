@@ -3117,6 +3117,8 @@
       kre: { roster: mo.roster.total, acq, posting: P.posting, berGmv: P.berGmv },
       prev, perHari, curDays, stopped, pTopN: pTop.length, freshN: fresh.length,
       fresh: fresh.slice(0, 5).map((r) => ({ u: r.u, gmv: Math.round(r.gmv) })),
+      // komisi hanya per bulan (kolom AP tab Creator Performance Cussons; cut off sama dengan GMV yang sudah masuk)
+      com: !weekly && S.brand === 'cussons' && mo.commission != null ? mo.commission : null,
     };
   }
 
@@ -3184,6 +3186,7 @@
       gmv: { total: r(M.gmv), target: r(M.tG), proyeksiAkhirBulan: r(M.proj),
         perMinggu: M.weeks.map((x) => ({ minggu: 'W' + x.n, tanggal: `${x.from}-${x.to}`, target: r(x.t), capaian: r(x.g) })) },
       channel: { liveStreaming: r(M.ch.ls), shortVideo: r(M.ch.sv), sharelink: r(M.ch.sl) },
+      komisi: M.com == null ? null : { total: r(M.com), persenDariGmv: M.gmv ? p(M.com / M.gmv) : null },
       gmvPerHari: r(M.perHari), hariData: M.curDays,
       pembanding: M.prev ? { periode: M.prev.label, hari: M.prev.days, gmv: r(M.prev.gmv), gmvPerHari: r(M.prev.perHari),
         liveStreaming: r(M.prev.ls), shortVideo: r(M.prev.sv), sharelink: r(M.prev.sl) } : null,
@@ -3327,6 +3330,7 @@
       <ul>
         <li><b>GMV:</b> total GMV ${esc(M.periode)} ${rpFull(M.gmv)}${M.tG ? ` dari target ${rpFull(M.tG)}, atau ${pc1(M.gmv / M.tG)} achievement` : ''}${M.pace != null && M.pace < 1 ? ` (pace hari berjalan ${pc1(M.pace)})` : ''}.</li>
         ${topCh && M.gmv ? `<li><b>Channel utama:</b> ${topCh[0]} menyumbang GMV terbesar, yaitu ${rpFull(topCh[1])} (${sh(topCh[1])} dari total).</li>` : ''}
+        ${M.com != null ? `<li><b>Komisi:</b> total komisi ${esc(M.periode)} ${rpFull(M.com)}${M.gmv ? `, atau ${pc1(M.com / M.gmv)} dari total GMV` : ''}.</li>` : ''}
         <li><b>Konten:</b> ${n0(M.sv)} Short Video${M.nl ? '' : ` dan ${n0(M.ls)} Live Streaming`} terpublikasi${M.tSv ? `, dari target ${n0(M.tSv)} SV${M.nl ? '' : ` dan ${n0(M.tLs)} LS`}` : ''}.</li>
         ${!M.weekly && M.acq != null ? `<li><b>Kreator:</b> ${n0(M.acq)} kreator berhasil diakuisisi${M.mo.target.creator ? ` dari target ${n0(M.mo.target.creator)} (${pc1(M.acq / M.mo.target.creator)})` : ''}.</li>` : ''}
         ${M.topP.length ? `<li><b>Produk terlaris:</b> ${esc(clip(M.topP[0][0], 70))} dengan GMV ${rpFull(M.topP[0][1])} dan ${n0(M.topP[0][2])} item terjual.</li>` : ''}
@@ -3351,6 +3355,7 @@
       ${tbl([M.custom ? 'Blok' : 'Minggu', 'Tanggal', 'Target GMV (Rp)', 'Achievement (Rp)', '% Ach'],
         M.weeks.map((x) => [x.lab || 'W' + x.n, x.range || `${x.from} s.d. ${x.to}`, n0(x.t), n0(x.g), x.g != null && x.t ? pc1(x.g / x.t) : dash]),
         M.weekly ? null : ['Total', M.custom ? esc(M.periode) : `1 s.d. ${M.dim}`, n0(M.tG), n0(M.gmv), M.tG ? pc1(M.gmv / M.tG) : dash], [2, 3, 4])}
+      ${M.com != null ? `<p><b>Komisi:</b> ${rpFull(M.com)}${M.gmv ? ` (${pc1(M.com / M.gmv)} dari total GMV ${rpFull(M.gmv)})` : ''}. Komisi dihitung per bulan, dengan cut off mengikuti GMV yang sudah masuk (${esc(M.cut)}).</p>` : ''}
       ${M.proj ? `<p><b>Proyeksi akhir bulan:</b> ${rpFull(M.proj)}${M.tG ? ` (${pc1(M.proj / M.tG)} dari target)` : ''}, dari laju ${n0(M.lastDay)} hari pertama.</p>` : ''}
       ${ed('gmv', 'p', '<b>Analisis:</b> ')}
       <h3>${s - 1}.2 GMV per Channel</h3>
@@ -3635,6 +3640,7 @@
       tbox(sl, 0.6, 3.3, 12.2, 3.4, `Poin Utama ${M.unit} Ini`, [
         `GMV: ${rpFull(M.gmv)}${M.tG ? ` dari target ${rpFull(M.tG)} (${pc1(M.gmv / M.tG)})` : ''}${M.pace != null && M.pace < 1 ? `, pace ${pc1(M.pace)}` : ''}`,
         topCh && M.gmv ? `Channel utama: ${topCh[0]} menyumbang ${rpFull(topCh[1])} (${pc1(topCh[1] / M.gmv)} dari total GMV)` : '',
+        M.com != null ? `Komisi: ${rpFull(M.com)}${M.gmv ? ` (${pc1(M.com / M.gmv)} dari total GMV)` : ''}` : '',
         M.topP.length ? `Produk terlaris: ${clip(M.topP[0][0], 60)} dengan GMV ${rpFull(M.topP[0][1])} dan ${n0(M.topP[0][2])} item terjual` : '',
         `Risiko utama: ${T('risiko')}  |  Aksi prioritas: ${T('aksi')}`].filter(Boolean));
 
@@ -3886,7 +3892,7 @@
     'Kreator dengan Kenaikan GMV Terbesar': 'Creators with the Largest GMV Increase', 'Kreator dengan Penurunan GMV Terbesar': 'Creators with the Largest GMV Decrease', 'Ringkasan Kreator': 'Creator Summary',
     'Top Short Video dengan GMV': 'Top Short Videos with GMV', 'Funnel Kreator': 'Creator Funnel', 'Konten Terpublikasi': 'Published Content', 'Pace Hari Berjalan': 'Elapsed-day Pace',
     'Proyeksi Akhir Bulan': 'Month-end Projection', 'Proyeksi akhir bulan:': 'Month-end projection:', 'Produk terlaris:': 'Best-selling products:', 'Risiko utama:': 'Main risk:',
-    'Channel utama:': 'Main channel:', 'GMV:': 'GMV:', 'Mencapai target': 'Target reached', 'Menghasilkan GMV': 'Generating GMV', 'Aktif posting': 'Actively posting', 'Aktif Posting': 'Actively Posting',
+    'Channel utama:': 'Main channel:', 'Komisi:': 'Commission:', 'GMV:': 'GMV:', 'Mencapai target': 'Target reached', 'Menghasilkan GMV': 'Generating GMV', 'Aktif posting': 'Actively posting', 'Aktif Posting': 'Actively Posting',
     'Terdaftar': 'Registered', 'Diakuisisi': 'Acquired', 'Ber-GMV': 'With GMV', 'baru ber-GMV': 'new with GMV', 'total GMV creator baru': 'total new-creator GMV', 'Lebih': 'Over', 'Kurang': 'Short',
     'Tim WEI': 'WEI Team', 'Tim WEI & Brand': 'WEI Team & Brand', 'Capaian target bulan': 'Monthly target achievement', 'Realisasi bulan': 'Monthly actual', 'Target periode dan target bulanan ditampilkan terpisah': 'Period and monthly targets are shown separately',
     'Belum ada KPI yang tertinggal dari target.': 'No KPI is behind target.', 'Belum ada creator dengan GMV di periode ini.': 'No creator has GMV in this period yet.',
