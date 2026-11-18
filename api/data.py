@@ -459,7 +459,7 @@ def build(titles, batch, brand='cussons', aff=None):
 
     ranges = []
     for _, _, cp, perf in months:
-        ranges.append(f'{quote(cp)}!A1:AO')
+        ranges.append(f'{quote(cp)}!A1:AQ')  # sampai AQ: kolom komisi Cussons ada di AP (setelah GMV TOTAL di AO)
         ranges.append(f'{quote(perf)}!A1:P11' if perf else f'{quote(cp)}!A1:A1')
     gab_months = sorted(gabungan)
     ranges += [f'{quote(gabungan[m])}!{"L5:AC" if hansa else "A3:Q"}' for m in gab_months]
@@ -553,6 +553,11 @@ def build(titles, batch, brand='cussons', aff=None):
             target, official = perf_figures(summary, weekly, perf_tab, f'Performance {BULAN_ID[mm]}', warnings,
                                             ' VIDEO BANK', 'LIVE STREAMING')
 
+        # Komisi bulan ini: kolom "Comission <Bulan>" di header baris 10 (Cussons, kolom setelah GMV TOTAL). Nilainya
+        # dihitung sheet dari data yang sama dengan GMV, jadi cut off-nya otomatis sama dengan GMV yang sudah masuk.
+        com_i = next((i for i, v in enumerate(cell(cp, 9) or []) if re.search(r'comm?is+ion', str(v), re.I)), None)
+        commission = 0 if com_i is not None else None
+
         creators, dupes = {}, {}  # dupes: username -> [baris dihitung, baris diabaikan...]
         for ri, r in enumerate(cp[11:], start=11):
             u = str(cell(r, CP_USER)).strip()
@@ -566,6 +571,9 @@ def build(titles, batch, brand='cussons', aff=None):
                 if dup_matters(creators[u.lower()], num(cell(r, CP_LS)), num(cell(r, CP_SV)), sc, tap):
                     dupes.setdefault(u.lower(), [creators[u.lower()][7]]).append(ri + 1)
                 continue
+            if com_i is not None:
+                note_bad(cp_tab, ri, com_i, cell(r, com_i))
+                commission += num(cell(r, com_i))
             creators[u.lower()] = [u, num(cell(r, CP_LS)), num(cell(r, CP_SV)), sc, tap, [0] * 5, [0] * 5, ri + 1]
         if dupes:
             items = [f'{creators[k][0]} (dihitung baris {rows[0]}, diabaikan baris {", ".join(map(str, rows[1:]))})'
@@ -714,6 +722,7 @@ def build(titles, batch, brand='cussons', aff=None):
             'roster': {'total': num(cell(cell(cp, 2), 2)), 'posting': num(cell(cell(cp, 3), 2))},
             'cpTotal': cp_total, 'warnings': warnings, 'productSource': src,
             'weekError': week_error, 'detailGmv': round(detail_total),
+            'commission': None if commission is None else round(commission),  # None = tab bulan itu tanpa kolom komisi
             'productUnknownCreatorGmv': round(unknown_creator_gmv),
             # rincian konten per creator terbaca? false = tab konten tidak dikenali -> status posting tidak diketahui
             # Hansaplast tanpa live: live dianggap terbaca (0) supaya status posting creator tetap dari video

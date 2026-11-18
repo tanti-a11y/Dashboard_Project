@@ -1645,9 +1645,12 @@
       chans.map(([, v, c]) => (v > 0 ? `<span style="width:${(v / pos) * 100}%;background:var(${c})"></span>` : '')).join('')}</div>` : ''}
       <div class="mixleg">${chans.map(([n, v, c]) => `<div><div class="ml-k"><i style="background:var(${c})"></i>${n}</div><div class="ml-v">${rp(v)}</div><div class="ml-s">${pct(P.gmv ? v / P.gmv : 0)} dari GMV</div></div>`).join('')}</div>`;
     const markR = monthTarget ? (gmvTarget(mo, weeksOf(mo, 0)) || 0) / monthTarget : 0;
+    // Komisi bulanan dari kolom "Comission <Bulan>" tab Creator Performance; dihitung sheet dari data yang sama dengan GMV,
+    // jadi cut off-nya mengikuti GMV yang sudah masuk. Hanya per bulan (tidak dipecah per minggu).
+    const comStat = mo.commission == null ? [] : [[`Komisi ${esc(mo.short || '')} (bulan)${info(`Komisi affiliate bulan ini dari kolom Comission di tab Creator Performance, dijumlah semua creator. Cut off mengikuti GMV yang sudah masuk${mo.cutoff ? ` (cut off sheet: ${esc(mo.cutoff)})` : ''}. Tidak ikut filter minggu.`)}`, rp(mo.commission)]];
     const side = monthTarget ? `${ring(monthReal / monthTarget, markR, 'target s.d. W' + mo._last)}
-        <div class="hstats">${[[hs[0][0], hs[0][1]], ['Target bulan', rp(monthTarget)], [hs[3][0], hs[3][1]]].map(([k, v]) => `<div class="hs"><div class="hs-k">${k}</div><div class="hs-v">${v}</div></div>`).join('')}</div>`
-      : `<div class="hstats">${[hs[0], hs[3]].map(([k, v]) => `<div class="hs"><div class="hs-k">${k}</div><div class="hs-v">${v}</div></div>`).join('')}</div>`;
+        <div class="hstats">${[[hs[0][0], hs[0][1]], ['Target bulan', rp(monthTarget)], [hs[3][0], hs[3][1]], ...comStat].map(([k, v]) => `<div class="hs"><div class="hs-k">${k}</div><div class="hs-v">${v}</div></div>`).join('')}</div>`
+      : `<div class="hstats">${[hs[0], hs[3], ...comStat].map(([k, v]) => `<div class="hs"><div class="hs-k">${k}</div><div class="hs-v">${v}</div></div>`).join('')}</div>`;
     const hero = `<div class="hero h2"><div class="hmain">
         <div class="hlabel">GMV ${esc(per)}${info('GMV resmi dari tab Creator Performance: SC (Est. Commission Base) ditambah TAP, dipecah per channel LS, SV dan SL.')}</div>
         <div class="big">${rpFull(P.gmv)}</div>
