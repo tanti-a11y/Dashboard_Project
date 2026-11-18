@@ -53,6 +53,7 @@ BULAN_ID = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli',
 # Kolom (0-based) di tab Creator Performance
 CP_USER, CP_LS, CP_SV = 1, 4, 5
 CP_SC0, CP_TAP0, CP_TOTAL = 7, 22, 40  # H, W, AO; tiap minggu 3 kolom: LS, SV, SL
+CP_COM = 41  # AP: komisi bulanan per creator (tab Creator Performance Cussons)
 
 _cache = {}  # brand -> {'at': waktu ambil, 'data': hasil build}
 
@@ -556,6 +557,8 @@ def build(titles, batch, brand='cussons', aff=None):
         # Komisi bulan ini: kolom "Comission <Bulan>" di header baris 10 (Cussons, kolom setelah GMV TOTAL). Nilainya
         # dihitung sheet dari data yang sama dengan GMV, jadi cut off-nya otomatis sama dengan GMV yang sudah masuk.
         com_i = next((i for i, v in enumerate(cell(cp, 9) or []) if re.search(r'comm?is+ion', str(v), re.I)), None)
+        if com_i is None and not hansa:
+            com_i = CP_COM  # Cussons: komisi selalu di kolom AP, walau teks header bulan itu beda/tidak terbaca
         commission = 0 if com_i is not None else None
 
         creators, dupes = {}, {}  # dupes: username -> [baris dihitung, baris diabaikan...]
