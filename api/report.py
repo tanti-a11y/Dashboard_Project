@@ -5,7 +5,7 @@ Body: {"brand": "...", "facts": {...}} — facts = ringkasan angka periode yang 
 (total, target, per minggu, per channel, top creator/produk/video). Data mentah sheet tidak dikirim.
 Balasan: {"text": {kunci: teks | [teks] | [{...}]}, "model": "..."}.
 
-Env: GEMINI_API_KEY (wajib), GEMMA_MODEL (opsional, default gemma-3-27b-it).
+Env: GEMINI_API_KEY (wajib), GEMMA_MODEL (opsional, default gemma-4-31b-it).
 Hanya untuk sesi yang sudah login (allowlist dicek ulang). Kunci API tidak pernah dikirim ke browser.
 """
 
@@ -23,7 +23,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _auth  # noqa: E402
 
 MAX_BODY = 60_000  # byte; facts ringkas biasanya < 10 KB
-DEFAULT_MODELS = ['gemma-3-27b-it', 'gemma-3-12b-it']
+# Gemma 3 sudah dihapus dari Gemini API (404). Gemma 4 yang di-host: 31B dan 26B A4B; cadangan terakhir Gemini Flash-Lite.
+DEFAULT_MODELS = ['gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-2.5-flash-lite']
 API = 'https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent'
 
 # kunci yang diisi AI -> jenis: 's' teks, 'l' daftar teks, 'r' daftar rencana
@@ -66,13 +67,13 @@ DATA:
 
 def call_model(model, prompt, key):
     body = json.dumps({'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
-                       'generationConfig': {'temperature': 0.3, 'maxOutputTokens': 2048}}).encode()
+                       'generationConfig': {'temperature': 0.3, 'maxOutputTokens': 4096}}).encode()  # longgar: model berpikir ikut memakai token
     req = urllib.request.Request(API.format(model), data=body, method='POST',
                                  headers={'Content-Type': 'application/json', 'x-goog-api-key': key})
     with urllib.request.urlopen(req, timeout=50) as r:
         res = json.load(r)
     parts = (((res.get('candidates') or [{}])[0].get('content') or {}).get('parts')) or []
-    return ''.join(p.get('text', '') for p in parts)
+    return ''.join(p.get('text', '') for p in parts if not p.get('thought'))  # bagian "berpikir" Gemma 4 dibuang
 
 
 def parse_json(text):
