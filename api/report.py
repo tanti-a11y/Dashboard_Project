@@ -5,7 +5,7 @@ Body: {"brand": "...", "facts": {...}} — facts = ringkasan angka periode yang 
 (total, target, per minggu, per channel, top creator/produk/video). Data mentah sheet tidak dikirim.
 Balasan: {"text": {kunci: teks | [teks] | [{...}]}, "model": "..."}.
 
-Env: GEMINI_API_KEY (wajib), GEMMA_MODEL (opsional, default gemma-4-31b-it).
+Env: GEMINI_API_KEY (wajib), GEMMA_MODEL (opsional, dicoba lebih dulu; default gemini-3.5-flash-lite).
 Hanya untuk sesi yang sudah login (allowlist dicek ulang). Kunci API tidak pernah dikirim ke browser.
 """
 
@@ -23,8 +23,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _auth  # noqa: E402
 
 MAX_BODY = 60_000  # byte; facts ringkas biasanya < 10 KB
-# Gemma 3 sudah dihapus dari Gemini API (404). Gemma 4 yang di-host: 31B dan 26B A4B; cadangan terakhir Gemini Flash-Lite.
-DEFAULT_MODELS = ['gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-2.5-flash-lite']
+# Gemma 3 dan Gemini 2.5 Flash-Lite sudah tidak tersedia di Gemini API (404). Urutan: Gemini Flash-Lite (cepat), Gemma 4 31B
+# (kadang 503 saat ramai), lalu Gemini 3.8 Flash. Tiap model dibatasi 20 detik supaya 3 percobaan muat di batas fungsi 60 detik.
+DEFAULT_MODELS = ['gemini-3.5-flash-lite', 'gemma-4-31b-it', 'gemini-3.8-flash']
+MODEL_TIMEOUT = 20
 API = 'https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent'
 
 # kunci yang diisi AI -> jenis: 's' teks, 'l' daftar teks, 'r' daftar rencana
@@ -70,7 +72,7 @@ def call_model(model, prompt, key):
                        'generationConfig': {'temperature': 0.3, 'maxOutputTokens': 4096}}).encode()  # longgar: model berpikir ikut memakai token
     req = urllib.request.Request(API.format(model), data=body, method='POST',
                                  headers={'Content-Type': 'application/json', 'x-goog-api-key': key})
-    with urllib.request.urlopen(req, timeout=50) as r:
+    with urllib.request.urlopen(req, timeout=MODEL_TIMEOUT) as r:
         res = json.load(r)
     parts = (((res.get('candidates') or [{}])[0].get('content') or {}).get('parts')) or []
     return ''.join(p.get('text', '') for p in parts if not p.get('thought'))  # bagian "berpikir" Gemma 4 dibuang
