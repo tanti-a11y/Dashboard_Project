@@ -1647,7 +1647,9 @@
     const markR = monthTarget ? (gmvTarget(mo, weeksOf(mo, 0)) || 0) / monthTarget : 0;
     // Komisi bulanan dari kolom "Comission <Bulan>" tab Creator Performance; dihitung sheet dari data yang sama dengan GMV,
     // jadi cut off-nya mengikuti GMV yang sudah masuk. Hanya per bulan (tidak dipecah per minggu).
-    const comStat = mo.commission == null ? [] : [[`Komisi ${esc(mo.short || '')} (bulan)${info(`Komisi affiliate bulan ini dari kolom Comission di tab Creator Performance, dijumlah semua creator. Cut off mengikuti GMV yang sudah masuk${mo.cutoff ? ` (cut off sheet: ${esc(mo.cutoff)})` : ''}. Tidak ikut filter minggu.`)}`, rp(mo.commission)]];
+    // Cussons: stat selalu tampil. commission undefined = server belum mengirim field (versi API lama); null = kolom tidak terbaca.
+    const comStat = S.brand !== 'cussons' && mo.commission == null ? [] : [[`Komisi ${esc(mo.short || '')} (bulan)${info(`Komisi affiliate bulan ini dari kolom Comission (AP) di tab Creator Performance, dijumlah semua creator. Cut off mengikuti GMV yang sudah masuk${mo.cutoff ? ` (cut off sheet: ${esc(mo.cutoff)})` : ''}. Tidak ikut filter minggu.`)}`,
+      mo.commission === undefined ? 'Server belum diperbarui' : mo.commission === null ? 'Belum terbaca' : rp(mo.commission)]];
     const side = monthTarget ? `${ring(monthReal / monthTarget, markR, 'target s.d. W' + mo._last)}
         <div class="hstats">${[[hs[0][0], hs[0][1]], ['Target bulan', rp(monthTarget)], [hs[3][0], hs[3][1]], ...comStat].map(([k, v]) => `<div class="hs"><div class="hs-k">${k}</div><div class="hs-v">${v}</div></div>`).join('')}</div>`
       : `<div class="hstats">${[hs[0], hs[3], ...comStat].map(([k, v]) => `<div class="hs"><div class="hs-k">${k}</div><div class="hs-v">${v}</div></div>`).join('')}</div>`;
