@@ -884,6 +884,9 @@
         mo._dC = toMap(mo.daily.content);
         mo._dP = toMap(mo.daily.products);  // product id -> hari -> [gmv, qty]
         mo._dLast = mo._dTot.reduce((a, t, k) => (t[0] || t[1] || t[2] ? k + 1 : a), 0);  // hari terakhir yang ada GMV
+        // hari terakhir yang ada video/live: GMV (TAP) biasanya tertinggal beberapa hari dari tab konten, kalender filter ikut yang terbaru
+        mo._cLast = 0;
+        for (const days of mo._dC.values()) for (const [d, v] of days) if ((v[0] || v[1]) && d > mo._cLast) mo._cLast = d;
         let per = 0;
         for (const days of mo._dG.values()) for (const v of days.values()) per += v[0] + v[1] + v[2];
         mo._dNoUser = sum(mo._dTot.map((t) => t[0] + t[1] + t[2])) - per;  // GMV baris tanpa username (tidak masuk creator)
@@ -1114,7 +1117,7 @@
     const ms = S.data.months.filter((m) => m._dG);
     if (!ms.length) return null;
     const l = ms[ms.length - 1];
-    return [isoOf(ms[0].key, 1), isoOf(l.key, l._complete ? l._dim : Math.max(l._dLast, 1))];
+    return [isoOf(ms[0].key, 1), isoOf(l.key, l._complete ? l._dim : Math.max(l._dLast, l._cLast || 0, 1))];
   }
   // [ls, sv, sl] per hari a..b untuk username us (huruf kecil); konten = [video, live] per hari
   function daySeries(us, a, b, kind = 'gmv') {
