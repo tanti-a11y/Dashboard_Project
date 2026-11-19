@@ -780,31 +780,9 @@ NPURE_MONTHS = {w: i for i, ws in enumerate([
 NP_VB, NP_LS, NP_RAW = 'VIDEO BANK', 'Live Streaming', 'RAW DATA SC & TAP'  # tab diganti nama dari 'RAW DATA SC TAP' (dicek 2 Nov 2026)
 # beda antarbrand untuk pembangun bergaya NPURE: tab transaksi bertanggal & baris headernya (NPURE: header baris 2, Blood: baris 1)
 NP_CFG = {'npure': {'raw': 'RAW DATA SC & TAP', 'raw_row': 2}, 'blood': {'raw': 'RAW TAP SC', 'raw_row': 1},
-          # Ouji: tab creator "Performa Creator (<Bulan>)", judul sheet tanpa tahun (-> year), tanpa sesi live (tab Live Streaming
-          # kosong), video dari "Recap Video Posted" (1 baris = 1 video: B username, C tanggal ISO, D Video ID), tanpa GMV per video
-          'ouji': {'raw': 'RAW TAP SC', 'raw_row': 1, 'cp_re': r'Performa Creator \((\w+)\)', 'year': 2026,
-                   'recap': 'Recap Video Posted'}}
-
-
-def recap_videos(rows, bad_dates, bad_users):
-    """Recap Video Posted (kolom B:D, baris 1 header) -> baris konten format content_rows: (y, m, d, user, 1, '', None).
-    Video ID dobel dihitung sekali; tanggal tak terbaca -> tidak dihitung, creatornya ditandai belum lengkap."""
-    out, seen = [], set()
-    for i, r in enumerate(rows[1:], start=2):
-        u = str(cell(r, 0)).strip().lower()
-        if not u:
-            continue
-        d = parse_date(cell(r, 1))
-        if d is None:
-            bad_dates.append(f'C{i}')
-            bad_users.add(u)
-            continue
-        vid = str(cell(r, 2)).strip()
-        if vid and vid in seen:
-            continue
-        seen.add(vid)
-        out.append((d.year, d.month, d.day, u, 1, '', None))
-    return out
+          # Ouji: tab creator "Performa Creator (<Bulan>)", judul sheet tanpa tahun (-> year); tab VIDEO BANK (header "Creator Username"
+          # di baris 91, GMV & Product ada), tab Live Streaming kosong (tanpa sesi live), tanpa kategori video
+          'ouji': {'raw': 'RAW TAP SC', 'raw_row': 1, 'cp_re': r'Performa Creator \((\w+)\)', 'year': 2026}}
 NP_RAW_HEAD = ['creator wei', 'id produk', 'produk', 'date', 'week', 'source', 'gmv ls', 'item ls', 'gmv sv', 'item sv',
                'gmv sl', 'item sl', 'total gmv', 'total item sold']
 NP_PERF_HEAD = ['', 'target', 'acquire', '%achacquire', 'target', 'achievement', '%ach', 'target', 'achievement', '%ach',
@@ -968,7 +946,6 @@ def product_rows_out(products, weekly):
 def build_npure(titles, batch, doc_title, brand='npure'):
     cfg = NP_CFG[brand]
     NP_RAW, raw_row = cfg['raw'], cfg['raw_row']  # menimpa nama modul hanya di fungsi ini
-    recap = cfg.get('recap')  # Ouji: video dari tab rekap, bukan VIDEO BANK
     yr_m = re.search(r'\b(20\d\d)\b', doc_title or '')
     if yr_m:
         yr = int(yr_m.group(1))
@@ -996,16 +973,13 @@ def build_npure(titles, batch, doc_title, brand='npure'):
     for mm in order:
         cp, perf = months[mm]
         r1 += [f'{quote(cp)}!B1:B80', f'{quote(perf)}!A1:N30' if perf else f'{quote(cp)}!A1:A1']
-    r1 += [f"{quote(recap)}!B:D" if recap else f"{quote(NP_VB)}!A1:AZ300", f"{quote(NP_LS)}!A1:AZ300",
+    r1 += [f"{quote(NP_VB)}!A1:AZ300", f"{quote(NP_LS)}!A1:AZ300",
            f"{quote(NP_RAW)}!A{raw_row}:N"]
     v1 = batch(r1)
     colb = {mm: v1[2 * i] for i, mm in enumerate(order)}
     perfs = {mm: (v1[2 * i + 1] if months[mm][1] else []) for i, mm in enumerate(order)}
     vb_head, ls_head, raw = v1[2 * len(order):]
-    if recap:
-        vbm, vb_err = {}, None  # {} = tab rekap terbaca (bukan None); baris konten dibuat dari recap_videos
-    else:
-        vbm, vb_err = content_columns(vb_head, CONTENT_VB)
+    vbm, vb_err = content_columns(vb_head, CONTENT_VB)
     lsm, ls_err = content_columns(ls_head, CONTENT_LS)
     vb_plan, ls_plan = content_plan(NP_VB, vbm, VIDEO_KEYS), content_plan(NP_LS, lsm, [])
 
@@ -1045,13 +1019,9 @@ def build_npure(titles, batch, doc_title, brand='npure'):
     # konten bertanggal (header "Creator Username" di kolom B, sama dengan Cussons)
     bad_dates = {NP_VB: [], NP_LS: []}
     date_err = {1: set(), 2: set()}
-    if recap:
-        videos = recap_videos(vb_head, bad_dates[NP_VB], date_err[1])
-    else:
-        videos = content_read(NP_VB, vbm, vbv, bad_dates[NP_VB], None, date_err[1])
+    videos = content_read(NP_VB, vbm, vbv, bad_dates[NP_VB], None, date_err[1])
     lives = content_read(NP_LS, lsm, lsv, bad_dates[NP_LS], None, date_err[2])
-    vb_name = recap or NP_VB  # nama tab untuk pesan
-    date_warnings = [f'{len(v)} baris di tab "{vb_name if t == NP_VB else t}" punya tanggal error/tidak terbaca dan tidak dihitung: '
+    date_warnings = [f'{len(v)} baris di tab "{t}" punya tanggal error dan tidak dihitung: '
                      f'{", ".join(v[:5])}{f" dan {len(v) - 5} lainnya" if len(v) > 5 else ""}; '
                      'status posting creator terkait ditandai belum diketahui.'
                      for t, v in bad_dates.items() if v]
@@ -1332,7 +1302,7 @@ def build_npure(titles, batch, doc_title, brand='npure'):
             if n:
                 who = sorted(outside_u[tab].items(), key=lambda x: (-x[1], x[0]))
                 names = '; '.join(f'{u} ({int(k)} konten)' for u, k in who[:5]) + (' …' if len(who) > 5 else '')
-                warnings.append(f'{int(n)} konten di tab "{vb_name if tab == NP_VB else tab}" bulan ini dari username yang tidak ada di tab "{cp_tab}": '
+                warnings.append(f'{int(n)} konten di tab "{tab}" bulan ini dari username yang tidak ada di tab "{cp_tab}": '
                                 f'{names}. Tidak dihitung per creator; tambahkan username itu ke tab "{cp_tab}" kalau memang creator program.')
 
         # ---- rekonsiliasi: rincian creator vs baris total tab Creator Performance vs tab Performance ----
@@ -1372,8 +1342,8 @@ def build_npure(titles, batch, doc_title, brand='npure'):
         })
 
     return {'generatedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'months': out_months,
-            # Ouji: tanpa sesi live (tab Live Streaming kosong), tanpa kategori video, tanpa GMV per video
-            'capabilities': ({'productCategory': False, 'live': False, 'videoCategory': False} if recap
+            # Ouji: tanpa sesi live (tab Live Streaming kosong) dan tanpa kategori video (VIDEO BANK tanpa kolom CAT)
+            'capabilities': ({'productCategory': False, 'live': False, 'videoCategory': False} if brand == 'ouji'
                              else {'productCategory': False}),
             'videos': video_list(vbv, vbm), 'videoSource': 'kolom GMV di tab VIDEO BANK'}
 
