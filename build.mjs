@@ -21,4 +21,5 @@ for (const b of readdirSync('report-img', { withFileTypes: true }).filter((d) =>
   mkdirSync(`public/report-img/${b.name}`, { recursive: true });
   for (const f of readdirSync(`report-img/${b.name}`).filter((f) => /\.(jpe?g|png|webp)$/i.test(f))) copyFileSync(`report-img/${b.name}/${f}`, `public/report-img/${b.name}/${f}`);
 }
+copyFileSync('peta-indonesia.json', 'public/peta-indonesia.json');  // peta provinsi halaman Demografi
 console.log('public/:', readdirSync('public').join(', '));

@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _auth  # noqa: E402
+import _demografi  # noqa: E402
 
 SPREADSHEET_ID = '1ZBOvn5fReBECSzgXrAS6SNuq7tWDaem9Cf_QhQN4b_8'  # [INT] PZ Cussons
 # Brand yang dikenal server (enum tetap, bukan ID sheet dari klien). None = dashboard belum siap.
@@ -779,7 +780,11 @@ NPURE_MONTHS = {w: i for i, ws in enumerate([
     ('october', 'oct', 'okt', 'oktober'), ('november', 'nov'), ('december', 'dec', 'des', 'desember')]) for w in ws}
 NP_VB, NP_LS, NP_RAW = 'VIDEO BANK', 'Live Streaming', 'RAW DATA SC & TAP'  # tab diganti nama dari 'RAW DATA SC TAP' (dicek 2 Nov 2026)
 # beda antarbrand untuk pembangun bergaya NPURE: tab transaksi bertanggal & baris headernya (NPURE: header baris 2, Blood: baris 1)
-NP_CFG = {'npure': {'raw': 'RAW DATA SC & TAP', 'raw_row': 2}, 'blood': {'raw': 'RAW TAP SC', 'raw_row': 1},
+# 'demo' = daftar creator kumulatif ber-alamat untuk halaman Demografi (peta per provinsi; lihat _demografi.py)
+NP_CFG = {'npure': {'raw': 'RAW DATA SC & TAP', 'raw_row': 2,
+                    'demo': {'sv': {'tab': '[Kumulatif] Creator List SV NPURE', 'content': 'SOW', 'gmv': 'GMV'},
+                             'ls': {'tab': '[Kumulatif] Creator List LS NPURE', 'content': 'Live Streaming', 'gmv': 'GMV LS'}}},
+          'blood': {'raw': 'RAW TAP SC', 'raw_row': 1},
           # Ouji: tab creator "Performa Creator (<Bulan>)", judul sheet tanpa tahun (-> year); tab VIDEO BANK (header "Creator Username"
           # di baris 91, GMV & Product ada), tab Live Streaming kosong (tanpa sesi live), tanpa kategori video
           'ouji': {'raw': 'RAW TAP SC', 'raw_row': 1, 'cp_re': r'Performa Creator \((\w+)\)', 'year': 2026}}
@@ -1341,7 +1346,17 @@ def build_npure(titles, batch, doc_title, brand='npure'):
             'dailySource': NP_RAW if raw_ok else None,
         })
 
-    return {'generatedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'months': out_months,
+    extra = {}
+    if cfg.get('demo'):
+        try:
+            extra['demografi'] = _demografi.build(titles, batch, cfg['demo'], num, col_letter, quote)
+        except Exception:  # noqa: BLE001 -- demografi gagal tidak boleh menjatuhkan dashboard; isi sheet tidak ikut ke log
+            ref = uuid.uuid4().hex[:8]
+            print(f'[demografi] error ref={ref}', file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            extra['demografi'] = {'error': f'Data demografi gagal dibaca (kode {ref}).'}
+
+    return {'generatedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'months': out_months, **extra,
             # Ouji: tanpa sesi live (tab Live Streaming kosong) dan tanpa kategori video (VIDEO BANK tanpa kolom CAT)
             'capabilities': ({'productCategory': False, 'live': False, 'videoCategory': False} if brand == 'ouji'
                              else {'productCategory': False}),

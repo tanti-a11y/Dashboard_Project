@@ -1,0 +1,82 @@
+"""python test_demografi.py -- pengenalan provinsi & agregat halaman Demografi (data karangan, tanpa akses sheet)."""
+
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'api'))
+import _demografi as d  # noqa: E402
+
+form = lambda prov, jalan='Jalan Contoh 1': (  # noqa: E731
+    f'Username : x\nNama Lengkap : Y\nNama Jalan : {jalan}\nKab/Kota : Z\nProvinsi : {prov}\nKode Pos : 1')
+
+CASES = {
+    'Jawa Barat': ['Jawa Barat', 'jawa barat', 'JAWA BARAT ', 'Jawabarat', 'provinsi jawa barat', 'Jabar', 'Jawa Barat, 40225'],
+    'Banten': ['Banten', 'Banaten'],
+    'DI Yogyakarta': ['Di yogyakarta', 'Yogyakarta', 'DIY', 'Daerah Istimewa Yogyakarta', 'Jogjakarta'],
+    'DKI Jakarta': ['DKI Jakarta', 'Jakarta Barat', 'dki'],
+    'Nusa Tenggara Timur': ['NUSA TENGGARA TIMUR', 'NTT'],
+    'Sumatera Utara': ['Sumatera utara', 'Sumatra Utara', 'Sumut'],
+    'Sumatera Selatan': ['Sumatera Selatan '],
+    'Kepulauan Riau': ['Kepulauan Riau', 'Kepri'],
+    'Riau': ['Riau'],
+    'Papua Barat Daya': ['Papua Barat Daya'],
+    'Papua Barat': ['Papua Barat'],
+    'Jawa Tengah': ['jawa tengah', 'Jawa tengah ', 'Jateng'],
+    'Jawa Timur': ['jawatimur', 'Jawa Timur'],
+    'Kalimantan Selatan': ['Kalimantan Selatan'],
+}
+for want, inputs in CASES.items():
+    for text in inputs:
+        got = d.province_of(form(text))
+        assert got == want, f'{text!r} -> {got}, seharusnya {want}'
+for text in ['', '-', 'Indonesia', 'Kalimantan', 'Sulawesi', 'Jawa', 'Bandung']:
+    assert d.province_of(form(text)) is None, f'{text!r} -> {d.province_of(form(text))}'
+# cadangan: provinsi kosong tetapi tertulis di alamat; nama jalan tidak dianggap provinsi
+assert d.province_of(form('', 'Desa A, Kab. Kendal, Jawa Tengah 51383')) == 'Jawa Tengah'
+assert d.province_of('Jl. Sumatera Utara no 3, Bandung') is None
+assert d.province_of('Jl. Sumatera no 3, Kota Bandung, JAWA BARAT, ID') == 'Jawa Barat'
+assert d.province_of('') is None
+
+# setiap nama baku ada di peta, dan sebaliknya
+peta = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'peta-indonesia.json'), encoding='utf-8'))
+assert {p['n'] for p in peta['provinces']} == set(d.PROVINCES), {p['n'] for p in peta['provinces']} ^ set(d.PROVINCES)
+
+# agregat dari sheet tiruan (header di baris 3)
+SHEETS = {
+    'SV': [['x'], [], ['No', 'CreatorUsername', 'Alamat', 'SOW', 'GMV'],
+           ['1', 'Ani', form('Jawa Barat'), 4, 1000], ['2', 'budi', form('Bali'), 2, 0],
+           ['3', 'ANI', form('Bali'), 9, 9999], ['4', 'cici', '', 1, 5], []],
+    'LS': [['No', 'CreatorUsername', 'Alamat', 'Live Streaming', 'GMV LS'],
+           ['1', 'ani', form(''), 3, 500], ['2', 'dodi', form('Aceh'), 1, '2,000']],
+}
+
+
+def batch(ranges):
+    out = []
+    for r in ranges:
+        tab, a1 = r.rsplit('!', 1)
+        rows = SHEETS[tab.strip("'")]
+        start, end = a1.split(':')
+        if start == 'A1':
+            out.append(rows)
+            continue
+        col, first = ord(start[0]) - 65, int(start[1:])
+        out.append([[row[col]] if col < len(row) else [] for row in rows[first - 1:]])
+    return out
+
+
+cfg = {'sv': {'tab': 'SV', 'content': 'SOW', 'gmv': 'GMV'}, 'ls': {'tab': 'LS', 'content': 'Live Streaming', 'gmv': 'GMV LS'}}
+num = lambda v: float(str(v).replace(',', '') or 0)  # noqa: E731
+res = d.build(['SV', 'LS'], batch, cfg, num, lambda i: chr(65 + i), lambda t: f"'{t}'")
+by = {p['name']: p for p in res['provinces']}
+assert by['Jawa Barat'] == {'name': 'Jawa Barat', 'creators': 1, 'sv': 1, 'ls': 1, 'video': 4, 'live': 3, 'gmvSv': 1000,
+                            'gmvLs': 500}, by['Jawa Barat']
+assert by['Bali']['creators'] == 1 and by['Aceh']['gmvLs'] == 2000
+assert res['totals']['creators'] == 4 and res['unknown']['creators'] == 1 and res['unknown']['emptyAddress'] == 1
+assert res['unknown']['rows'] == {'sv': [7]}, res['unknown']
+assert any('dobel' in w for w in res['warnings'])
+payload = json.dumps(res).lower()
+for private in ('ani"', 'budi', 'cici', 'dodi', 'jalan contoh', 'nama lengkap', 'username :'):
+    assert private not in payload, f'data pribadi ikut ke payload: {private}'
+print('OK')

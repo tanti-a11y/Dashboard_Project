@@ -312,6 +312,16 @@
 
   .state{margin-top:24px;padding:20px;border:1px solid var(--line);background:var(--panel);border-radius:8px}
   .state h2{margin-bottom:8px}
+  /* peta halaman Demografi */
+  .peta{display:block;width:100%;height:auto;margin-top:12px}
+  .peta path{stroke:var(--muted);stroke-width:.6px;vector-effect:non-scaling-stroke;cursor:pointer}
+  .peta path.on,.peta path:focus-visible{stroke:var(--gold);stroke-width:3px;outline:none}
+  .peta-jawa{border:1px solid var(--line);border-radius:8px}
+  .peta text{font-size:3.6px;font-weight:700;text-anchor:middle;pointer-events:none;fill:#000;stroke:#fff;stroke-width:.9px;paint-order:stroke}
+  .peta-info{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 18px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;min-height:44px;align-items:center}
+  .peta-legend{align-items:center}
+  @media (max-width:600px){.peta text{font-size:6px} .peta text .nm{display:none}}
+  .sbar{display:inline-block;height:8px;background:var(--chart);border-radius:2px;vertical-align:1px}
   .loadbar{height:3px;background:var(--line);overflow:hidden;margin-top:14px}
   .loadbar::after{content:"";display:block;height:100%;width:30%;background:var(--chart)}
 
@@ -729,6 +739,7 @@
     produk: 'Produk',
     konten: 'Konten',
     plan: 'Proyeksi & Plan',
+    demografi: 'Demografi',
     report: 'Report',
   };
   const ROUTES = { ...PAGES, rincian: 'Rincian target' };  // rincian tidak tampil di sidebar
@@ -1392,7 +1403,7 @@
 
   // ---------- kerangka ----------
   function renderChrome(state) {
-    $('#nav').innerHTML = Object.entries(PAGES).map(([k, v]) =>
+    $('#nav').innerHTML = Object.entries(PAGES).filter(([k]) => k !== 'demografi' || (S.data && S.data.demografi) || state.page === k).map(([k, v]) =>
       `<li><a href="${hrefFor(k)}" ${k === state.page || (k === 'ringkasan' && state.page === 'rincian') ? 'aria-current="page"' : ''}>${v}</a></li>`).join('');
     const label = userLabel();
     $('#uname').textContent = label;
@@ -3029,6 +3040,129 @@
     return [html, charts];
   }
 
+  // ---------- Demografi creator per provinsi (user 26 Nov 2026) ----------
+  // Sumber: daftar creator kumulatif di sheet (api/_demografi.py); payload hanya angka agregat per provinsi.
+  // Peta: peta-indonesia.json (38 provinsi, CC BY 4.0), dimuat sekali saat halaman ini pertama dibuka.
+  const DEMO_UKUR = {
+    '': ['Semua creator', (p) => p.creators, (v) => `${int(v)} creator`],
+    sv: ['Creator SV', (p) => p.sv, (v) => `${int(v)} creator SV`],
+    ls: ['Creator LS', (p) => p.ls, (v) => `${int(v)} creator LS`],
+    gmv: ['GMV', (p) => p.gmvSv + p.gmvLs, (v) => rp(v)],
+  };
+  const DEMO_ZERO = { creators: 0, sv: 0, ls: 0, video: 0, live: 0, gmvSv: 0, gmvLs: 0 };
+  const JAWA_LABEL = { Banten: 'Banten', 'DKI Jakarta': 'Jakarta', 'Jawa Barat': 'Jawa Barat', 'Jawa Tengah': 'Jawa Tengah', 'DI Yogyakarta': 'Yogyakarta', 'Jawa Timur': 'Jawa Timur' };
+  function loadGeo() {
+    if (S.geo || S.geoLoading) return;
+    S.geoLoading = true;
+    fetch('peta-indonesia.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((g) => { S.geo = g; }, () => { S.geo = { error: true }; })
+      .then(() => { S.geoLoading = false; if (S.data && readState().page === 'demografi') render(); });
+  }
+  const demoRow = (name) => (S.data.demografi.provinces.find((p) => p.name === name) || { name, ...DEMO_ZERO });
+  function demoInfo(name) {
+    if (!name) return '<span class="muted">Arahkan kursor atau ketuk provinsi di peta untuk melihat rinciannya.</span>';
+    const p = demoRow(name), all = S.data.demografi.totals.creators;
+    return `<b>${esc(name)}</b> <span>${int(p.creators)} creator (${pct(all ? p.creators / all : null)})</span>
+      <span>SV: ${int(p.sv)} creator · ${int(p.video)} video · ${rp(p.gmvSv)}</span>
+      <span>LS: ${int(p.ls)} creator · ${int(p.live)} sesi · ${rp(p.gmvLs)}</span>`;
+  }
+  // sorot provinsi di kedua peta + isi kotak rincian; name kosong = kembali ke provinsi yang dipilih
+  function demoShow(name) {
+    const info = $('#peta-info');
+    if (!info) return;
+    const n = name || S.prov || '';
+    info.innerHTML = demoInfo(n);
+    for (const el of document.querySelectorAll('.peta path')) el.classList.toggle('on', el.dataset.prov === n);
+  }
+  // 5 kelas menurut kuantil provinsi yang ada isinya (sebaran sangat timpang ke Jawa, skala linear membuat luar Jawa pucat semua)
+  function demoScale(values) {
+    const v = values.filter((x) => x > 0).sort((a, b) => a - b);
+    const cuts = [...new Set([0.2, 0.4, 0.6, 0.8].map((q) => v[Math.floor(q * v.length)]).filter((x) => x > (v[0] || 0)))];
+    const shade = [[100], [30, 100], [24, 60, 100], [20, 45, 72, 100], [16, 34, 54, 76, 100]][cuts.length];
+    const color = (x) => (x > 0 ? `color-mix(in srgb, var(--chart) ${shade[cuts.filter((c) => x >= c).length]}%, var(--panel))` : 'var(--line)');
+    const bins = !v.length ? [] : [v[0], ...cuts].map((from, k) => {
+      const inside = v.filter((x) => x >= from && (k === cuts.length || x < cuts[k]));
+      return { from, to: inside[inside.length - 1], color: color(from) };
+    });
+    return { color, bins };
+  }
+  function demoMap(metric) {
+    const g = S.geo;
+    if (!g) return '<p class="muted">Memuat peta…</p><div class="loadbar"></div>';
+    if (g.error) return '<p class="muted">Peta gagal dimuat. Muat ulang halaman untuk mencoba lagi; tabel di bawah tetap lengkap.</p>';
+    const [label, val, fmt] = DEMO_UKUR[metric];
+    const scale = demoScale(g.provinces.map((p) => val(demoRow(p.n))));
+    const paths = (focusable) => g.provinces.map((p) => {
+      const x = val(demoRow(p.n)), text = `${p.n}: ${fmt(x)}`;
+      return `<path d="${p.d}" data-prov="${esc(p.n)}" style="fill:${scale.color(x)}" ${focusable && x > 0 ? `tabindex="0" role="button" aria-label="${esc(text)}"` : ''}><title>${esc(text)}</title></path>`;
+    }).join('');
+    const short = (x) => (metric === 'gmv' ? rp(x) : int(x));
+    const labels = g.provinces.filter((p) => JAWA_LABEL[p.n]).map((p) => `<text x="${p.c[0]}" y="${p.c[1]}"><tspan class="nm">${esc(JAWA_LABEL[p.n])}</tspan><tspan x="${p.c[0]}" dy="1.2em">${short(val(demoRow(p.n)))}</tspan></text>`).join('');
+    return `<div class="legend peta-legend"><span class="flabel">${esc(label)} per provinsi</span><span><i style="background:var(--line)"></i>Belum ada</span>${
+      scale.bins.map((b) => `<span><i style="background:${b.color}"></i>${short(b.from)}${b.to > b.from ? ` – ${short(b.to)}` : ''}</span>`).join('')}</div>
+      <svg class="peta" viewBox="${g.viewBox.join(' ')}" role="group" aria-label="Peta Indonesia, sebaran creator per provinsi">${paths(true)}</svg>
+      <div id="peta-info" class="peta-info" aria-live="polite">${demoInfo(S.prov)}</div>
+      <h3>Perbesaran Pulau Jawa</h3>
+      <svg class="peta peta-jawa" viewBox="${g.jawa.join(' ')}" role="img" aria-label="Perbesaran peta Pulau Jawa">${paths(false)}${labels}</svg>
+      <p class="cap">Batas provinsi: <a href="https://github.com/denyherianto/indonesia-geojson-topojson-maps-with-38-provinces" target="_blank" rel="noopener noreferrer">Indonesia GeoJSON &amp; TopoJSON Maps (38 Provinces)</a>, lisensi <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, disederhanakan.</p>`;
+  }
+  function renderDemografi(state) {
+    for (const c of Object.values(S.charts)) c.destroy();
+    S.charts = {};
+    const page = $('#page'), d = S.data.demografi, metric = DEMO_UKUR[state.sp.get('ukur')] ? state.sp.get('ukur') : '';
+    document.title = `Demografi · Affiliate ${B().name}`;
+    $('#tophead').innerHTML = `<h1 class="ptitle">Demografi Creator</h1><p class="psub">${d && d.sources ? 'Data kumulatif, tidak mengikuti filter bulan' : esc(B().name)}</p>`;
+    if (!d || d.error || !d.totals.creators) {
+      $('#filters').innerHTML = '';
+      page.innerHTML = `${d && d.warnings ? warningBanner(d) : ''}<div class="state" ${d && d.error ? 'role="alert"' : ''}><h2>${d && d.error ? 'Data demografi gagal dibaca' : 'Data demografi belum tersedia'}</h2>
+        <p>${d && d.error ? esc(d.error) : d ? 'Belum ada creator yang terbaca di daftar creator kumulatif.' : `Sheet ${sheetName()} belum disambungkan ke halaman Demografi.`}</p>
+        <p><a href="${hrefFor('ringkasan')}">&larr; Kembali ke Ringkasan</a></p></div>`;
+      presenceMaybe();
+      return;
+    }
+    $('#filters').innerHTML = `<div class="frow"><div class="fgroup"><span class="flabel">Warna peta</span><div class="chips" role="group" aria-label="Warna peta">${
+      Object.entries(DEMO_UKUR).map(([k, [t]]) => `<button type="button" class="chip" data-set="ukur" data-val="${k}" aria-pressed="${k === metric}">${t}</button>`).join('')}</div></div></div>`;
+    loadGeo();
+    const [, val] = DEMO_UKUR[metric], t = d.totals, u = d.unknown;
+    const rows = [...d.provinces].sort((a, b) => val(b) - val(a) || b.creators - a.creators);
+    const top = d.provinces[0];  // server mengurutkan menurut jumlah creator
+    const share = (n) => (t.creators ? n / t.creators : 0);
+    const tile = (label, big, sub = '') => `<div class="stat static"><span>${label}</span><b>${big}</b>${sub ? `<span class="muted">${sub}</span>` : ''}</div>`;
+    const notes = [...d.warnings];
+    if (u.creators) {
+      const where = Object.entries(u.rows).map(([k, list]) => `tab ${d.sources[k]} baris ${list.join(', ')}`).join('; ');
+      notes.push(`${int(u.creators)} creator provinsinya tidak dikenali (${int(u.emptyAddress)} di antaranya alamat kosong) dan tidak tampil di peta. Contoh yang perlu dicek: ${where}.`);
+    }
+    const cells = (p) => `<td class="n">${int(p.sv)}</td><td class="n">${int(p.ls)}</td><td class="n">${int(p.video)}</td><td class="n">${int(p.live)}</td>
+      <td class="n nw">${rpFull(p.gmvSv)}</td><td class="n nw">${rpFull(p.gmvLs)}</td><td class="n nw">${rpFull(p.gmvSv + p.gmvLs)}</td>`;
+    const empty = S.geo && !S.geo.error ? S.geo.provinces.map((p) => p.n).filter((n) => !d.provinces.some((p) => p.name === n)).sort() : [];
+    page.innerHTML = `${warningBanner({ warnings: notes })}
+      <div class="stats">${tile('Total creator', int(t.creators), 'username unik, SV + LS')}${tile('Creator SV', int(t.sv), `${int(t.video)} video`)}${tile('Creator LS', int(t.ls), `${int(t.live)} sesi live`)}
+        ${tile('Provinsi terjangkau', `${d.provinces.length} / 38`)}${top ? tile('Provinsi terbanyak', esc(top.name), `${int(top.creators)} creator (${pct(share(top.creators))})`) : ''}</div>
+      <section class="q"><h2>Peta sebaran creator</h2>
+        <p class="cap">Provinsi diambil dari alamat creator di tab ${Object.values(d.sources).map(esc).join(' dan ')}. Creator yang ada di kedua daftar dihitung sekali. Nama, nomor HP dan alamat tidak dikirim ke dashboard.</p>
+        ${demoMap(metric)}</section>
+      <section class="q"><h2>Peringkat provinsi</h2><p class="cap">Diurutkan menurut ${esc(DEMO_UKUR[metric][0])}. Klik nama provinsi untuk menyorotnya di peta.</p>
+        <div class="tablewrap"><table><thead><tr><th class="n">No</th><th>Provinsi</th><th class="n">Creator</th><th>% creator</th><th class="n">Creator SV</th><th class="n">Creator LS</th><th class="n">Video SV</th><th class="n">Sesi live</th><th class="n">GMV SV</th><th class="n">GMV LS</th><th class="n">GMV total</th></tr></thead>
+        <tbody>${rows.map((p, k) => `<tr><td class="n">${k + 1}</td><td class="nw"><button type="button" class="rowbtn" data-prov="${esc(p.name)}">${esc(p.name)}</button></td><td class="n">${int(p.creators)}</td>
+          <td class="nw"><span class="sbar" style="width:${Math.max(1, Math.round(share(p.creators) / share(top.creators) * 80))}px"></span> ${pct(share(p.creators))}</td>${cells(p)}</tr>`).join('')}
+          ${u.creators ? `<tr class="muted"><td></td><td>Tidak dikenali</td><td class="n">${int(u.creators)}</td><td>${pct(share(u.creators))}</td>${cells(u)}</tr>` : ''}
+          <tr><th></th><th>Total</th><th class="n">${int(t.creators)}</th><th>100%</th>${cells(t)}</tr></tbody></table></div>
+        ${empty.length ? `<p class="cap"><b>Belum ada creator di ${empty.length} provinsi:</b> ${empty.map(esc).join(', ')}.</p>` : ''}</section>`;
+    demoShow();
+    presenceMaybe();
+  }
+  const provTarget = (e) => (e.target && e.target.closest ? e.target.closest('[data-prov]') : null);
+  for (const type of ['pointerover', 'focusin']) document.addEventListener(type, (e) => { const t = provTarget(e); if (t) demoShow(t.dataset.prov); });
+  document.addEventListener('pointerout', (e) => { if (provTarget(e)) demoShow(); });
+  const demoPick = (t) => {
+    S.prov = S.prov === t.dataset.prov ? '' : t.dataset.prov;
+    demoShow();
+    if (t.tagName === 'BUTTON' && S.prov) { const m = document.querySelector('.peta'); if (m) m.scrollIntoView({ block: 'center' }); }
+  };
+  document.addEventListener('click', (e) => { const t = provTarget(e); if (t) demoPick(t); });
+  document.addEventListener('keydown', (e) => { const t = provTarget(e); if (t && t.tagName !== 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); demoPick(t); } });
+
   // ---------- Report bulanan / mingguan (user 16 Nov 2026) ----------
   // Contoh: "Laporan Performa Bulanan Blood x WEI" (PDF A4) + versi PPT bergaya brand. Angka dihitung di sini dari data
   // dashboard yang sama (bukan oleh AI); AI (Gemma, /api/report) hanya menulis teks analisis, yang bisa diedit sebelum diunduh.
@@ -4150,6 +4284,18 @@
     '(3) Coaching = naikkan GMV per konten ke median.': '(3) Coaching = raise GMV per content item to the median.',
     'Semua dikalikan asumsi realisasi.': 'All are multiplied by the realization assumption.', 'Ini estimasi untuk prioritas, bukan target resmi.': 'This is an estimate for prioritizing, not an official target.',
   });
+  // terjemahan halaman Demografi
+  Object.assign(EN, {
+    'Demografi': 'Demographics', 'Demografi Creator': 'Creator Demographics', 'Data kumulatif, tidak mengikuti filter bulan': 'Cumulative data, not affected by the month filter',
+    'Warna peta': 'Map colour', 'Semua creator': 'All creators', 'Total creator': 'Total creators', 'username unik, SV + LS': 'unique usernames, SV + LS',
+    'Provinsi terjangkau': 'Provinces reached', 'Provinsi terbanyak': 'Top province', 'Peta sebaran creator': 'Creator distribution map',
+    'Perbesaran Pulau Jawa': 'Java close-up', 'Peringkat provinsi': 'Province ranking', 'Provinsi': 'Province', '% creator': '% of creators',
+    'Tidak dikenali': 'Not recognised', 'Belum ada': 'None yet', 'Memuat peta…': 'Loading map…',
+    'Arahkan kursor atau ketuk provinsi di peta untuk melihat rinciannya.': 'Hover or tap a province on the map to see its details.',
+    'Creator yang ada di kedua daftar dihitung sekali.': 'Creators on both lists are counted once.',
+    'Nama, nomor HP dan alamat tidak dikirim ke dashboard.': 'Names, phone numbers and addresses are not sent to the dashboard.',
+    'Klik nama provinsi untuk menyorotnya di peta.': 'Click a province name to highlight it on the map.',
+  });
   TPL.push(
     ['Data s.d. {}, sisa {} hari.', 'Data through {1}, {2} days left.'], ['Bulan sudah selesai ({}).', 'Month finished ({1}).'], ['Proyeksi landing {}', 'Landing projection {1}'],
     ['Kalau laju sekarang berlanjut, {} mendarat di {} ({} dari target), sudah di atas target.', 'If the current pace continues, {1} lands at {2} ({3} of target), already above target.'],
@@ -4267,7 +4413,7 @@
 
   // ---------- pengguna yang sedang mengakses + riwayat per email (/api/presence; butuh Upstash Redis di Vercel) ----------
   const PR = { data: null, off: false, open: false, q: '', sel: '', hist: null, last: '', at: 0 };
-  const PAGE_LABEL = { ringkasan: 'Ringkasan', creator: 'Creator', produk: 'Produk', konten: 'Konten', report: 'Report', rincian: 'Rincian target', '': 'Pilih brand' };
+  const PAGE_LABEL = { ringkasan: 'Ringkasan', creator: 'Creator', produk: 'Produk', konten: 'Konten', demografi: 'Demografi', report: 'Report', rincian: 'Rincian target', '': 'Pilih brand' };
   const whereText = (u) => (u.b === 'picker' || !BRANDS[u.b] ? 'Pilih brand' : `${BRANDS[u.b].name} · ${PAGE_LABEL[u.p] || u.p}`);
   const agoText = (t) => { const d = Math.max(0, Math.round(((PR.data && PR.data.now) || Date.now() / 1000) - t));
     return d < 300 ? 'aktif sekarang' : d < 3600 ? `${Math.round(d / 60)} menit lalu` : d < 86400 ? `${Math.round(d / 3600)} jam lalu` : `${Math.round(d / 86400)} hari lalu`; };
@@ -4361,6 +4507,7 @@
       page.innerHTML = `<div class="state"><h2>Membaca data dari sheet…</h2><p class="muted">Biasanya selesai dalam beberapa detik.</p><div class="loadbar"></div></div>`;
       return;
     }
+    if (state.page === 'demografi') return renderDemografi(state);  // data kumulatif: tidak memakai bulan/minggu
     if (!S.data.months.length) {
       $('#filters').innerHTML = '';
       page.innerHTML = `<div class="state"><h2>Belum ada bulan yang bisa ditampilkan</h2><p class="muted">Sheet ${sheetName()} belum punya tab "${esc(S.data.tab || 'Creator Performance')}" yang terbaca.</p></div>`;
