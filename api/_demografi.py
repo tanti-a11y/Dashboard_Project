@@ -1,8 +1,6 @@
 """
 Demografi creator per provinsi (halaman Demografi, user 26 Nov 2026) dari tab daftar creator kumulatif.
 Hanya baris dengan Status Produk "Delivered" yang dihitung (permintaan user 26 Nov 2026).
-Jumlah creator = Creator SV + Creator LS (unik per tab); creator yang ada di kedua daftar dihitung dua kali, sesuai
-total tim (user 26 Nov 2026).
 
 PRIVASI: kolom Alamat berisi data pribadi (nama, nomor HP, alamat rumah). Dibaca HANYA di server untuk mengambil nama
 provinsi; yang dikirim ke browser hanya angka agregat per provinsi + nomor baris yang provinsinya tidak dikenali.
@@ -176,14 +174,14 @@ def build(titles, batch, cfg, num, col_letter, quote):
     for c in creators.values():
         target = per.setdefault(c['prov'], blank()) if c['prov'] else unknown
         for box in (target, totals):
+            box['creators'] += 1
             for kind, count_key, gmv_key in (('sv', 'video', 'gmvSv'), ('ls', 'live', 'gmvLs')):
                 if kind in c:
-                    box['creators'] += 1
                     box[kind] += 1
                     box[count_key] += c[kind][0]
                     box[gmv_key] += c[kind][1]
         if not c['prov']:
-            empty += 0 if c['addr'] else sum(kind in c for kind in cols)
+            empty += not c['addr']
             for kind in cols:
                 if kind in c:
                     rows_unknown[kind].append(c[kind][2])

@@ -72,10 +72,10 @@ cfg = {'sv': {'tab': 'SV', 'content': 'SOW', 'gmv': 'GMV'}, 'ls': {'tab': 'LS', 
 num = lambda v: float(str(v).replace(',', '') or 0)  # noqa: E731
 res = d.build(['SV', 'LS'], batch, cfg, num, lambda i: chr(65 + i), lambda t: f"'{t}'")
 by = {p['name']: p for p in res['provinces']}
-assert by['Jawa Barat'] == {'name': 'Jawa Barat', 'creators': 2, 'sv': 1, 'ls': 1, 'video': 4, 'live': 3, 'gmvSv': 1000,
+assert by['Jawa Barat'] == {'name': 'Jawa Barat', 'creators': 1, 'sv': 1, 'ls': 1, 'video': 4, 'live': 3, 'gmvSv': 1000,
                             'gmvLs': 500}, by['Jawa Barat']
 assert by['Bali']['creators'] == 1 and by['Aceh']['gmvLs'] == 2000
-assert res['totals']['creators'] == res['totals']['sv'] + res['totals']['ls'] == 5 and res['unknown']['creators'] == 1 and res['unknown']['emptyAddress'] == 1
+assert res['totals']['creators'] == 4 and res['unknown']['creators'] == 1 and res['unknown']['emptyAddress'] == 1
 assert res['unknown']['rows'] == {'sv': [7]}, res['unknown']
 # bukan Delivered: tidak dihitung; baris Delivered berikutnya milik username yang sama tetap masuk (dodi -> Aceh)
 assert res['skipped'] == {'sv': 2, 'ls': 1}, res['skipped']
