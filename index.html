@@ -3137,10 +3137,10 @@
       <td class="n nw">${rpFull(p.gmvSv)}</td><td class="n nw">${rpFull(p.gmvLs)}</td><td class="n nw">${rpFull(p.gmvSv + p.gmvLs)}</td>`;
     const empty = S.geo && !S.geo.error ? S.geo.provinces.map((p) => p.n).filter((n) => !d.provinces.some((p) => p.name === n)).sort() : [];
     page.innerHTML = `${warningBanner({ warnings: notes })}
-      <div class="stats">${tile('Total creator', int(t.creators), 'username unik, SV + LS')}${tile('Creator SV', int(t.sv), `${int(t.video)} video`)}${tile('Creator LS', int(t.ls), `${int(t.live)} sesi live`)}
+      <div class="stats">${tile('Total creator', int(t.creators), 'Creator SV + Creator LS')}${tile('Creator SV', int(t.sv), `${int(t.video)} video`)}${tile('Creator LS', int(t.ls), `${int(t.live)} sesi live`)}
         ${tile('Provinsi terjangkau', `${d.provinces.length} / 38`)}${top ? tile('Provinsi terbanyak', esc(top.name), `${int(top.creators)} creator (${pct(share(top.creators))})`) : ''}</div>
       <section class="q"><h2>Peta sebaran creator</h2>
-        <p class="cap">Provinsi diambil dari alamat creator di tab ${Object.values(d.sources).map(esc).join(' dan ')}. Creator yang ada di kedua daftar dihitung sekali. Nama, nomor HP dan alamat tidak dikirim ke dashboard.</p>
+        <p class="cap">Provinsi diambil dari alamat creator di tab ${Object.values(d.sources).map(esc).join(' dan ')}. Jumlah creator = Creator SV + Creator LS, jadi creator yang ada di kedua daftar dihitung di masing-masing. Nama, nomor HP dan alamat tidak dikirim ke dashboard.</p>
         <p class="cap">Hanya baris dengan Status Produk <b>Delivered</b> yang dihitung.${Object.entries(d.skipped || {}).map(([k, n]) => ` Tab ${esc(d.sources[k])}: ${int(n)} baris berstatus lain tidak dihitung.`).join('')}</p>
         ${demoMap(metric)}</section>
       <section class="q"><h2>Peringkat provinsi</h2><p class="cap">Diurutkan menurut ${esc(DEMO_UKUR[metric][0])}. Klik nama provinsi untuk menyorotnya di peta.</p>
@@ -4289,12 +4289,12 @@
   Object.assign(EN, {
     'Demografi': 'Demographics', 'Demografi Creator': 'Creator Demographics', 'Data kumulatif, tidak mengikuti filter bulan': 'Cumulative data, not affected by the month filter',
     'Hanya Status Produk Delivered': 'Delivered product status only',
-    'Warna peta': 'Map colour', 'Semua creator': 'All creators', 'Total creator': 'Total creators', 'username unik, SV + LS': 'unique usernames, SV + LS',
+    'Warna peta': 'Map colour', 'Semua creator': 'All creators', 'Total creator': 'Total creators', 'Creator SV + Creator LS': 'SV creators + LS creators',
     'Provinsi terjangkau': 'Provinces reached', 'Provinsi terbanyak': 'Top province', 'Peta sebaran creator': 'Creator distribution map',
     'Perbesaran Pulau Jawa': 'Java close-up', 'Peringkat provinsi': 'Province ranking', 'Provinsi': 'Province', '% creator': '% of creators',
     'Tidak dikenali': 'Not recognised', 'Belum ada': 'None yet', 'Memuat peta…': 'Loading map…',
     'Arahkan kursor atau ketuk provinsi di peta untuk melihat rinciannya.': 'Hover or tap a province on the map to see its details.',
-    'Creator yang ada di kedua daftar dihitung sekali.': 'Creators on both lists are counted once.',
+    'Jumlah creator = Creator SV + Creator LS, jadi creator yang ada di kedua daftar dihitung di masing-masing.': 'Creator count = SV creators + LS creators, so creators on both lists are counted in each.',
     'Nama, nomor HP dan alamat tidak dikirim ke dashboard.': 'Names, phone numbers and addresses are not sent to the dashboard.',
     'Klik nama provinsi untuk menyorotnya di peta.': 'Click a province name to highlight it on the map.',
   });
