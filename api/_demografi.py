@@ -1,6 +1,8 @@
 """
 Demografi creator per provinsi (halaman Demografi, user 26 Nov 2026) dari tab daftar creator kumulatif.
 Hanya baris dengan Status Produk "Delivered" yang dihitung (permintaan user 26 Nov 2026).
+Jumlah creator = username unik gabungan SV + LS, ditambah baris username dobel di satu tab (dihitung sebagai creator
+terpisah supaya sama dengan hitungan tim, user 26 Nov 2026).
 
 PRIVASI: kolom Alamat berisi data pribadi (nama, nomor HP, alamat rumah). Dibaca HANYA di server untuk mengambil nama
 provinsi; yang dikirim ke browser hanya angka agregat per provinsi + nomor baris yang provinsinya tidak dikenali.
@@ -144,10 +146,11 @@ def build(titles, batch, cfg, num, col_letter, quote):
     for (kind, key, _), v in zip(plan, batch([p[2] for p in plan]) if plan else []):
         got.setdefault(kind, {})[key] = v
 
-    creators = {}  # username -> {'prov', 'sv': (konten, gmv, baris), 'ls': (...), 'addr': ada isi alamat?}
+    # username -> {'prov', 'sv': [konten, gmv, baris pertama, jumlah baris], 'ls': [...], 'addr': ada isi alamat?}
+    creators, duplicates = {}, 0
     skipped = {}  # jenis -> jumlah baris ber-username yang statusnya bukan Delivered
     for kind, (tab, first, _) in cols.items():
-        v, dupes = got.get(kind, {}), 0
+        v, dupes = got.get(kind, {}), []  # nomor baris username dobel di tab ini
         skipped[kind] = 0
         for i, ur in enumerate(v.get('user', [])):
             u = str(cell(ur, 0)).strip().lower()
@@ -157,16 +160,22 @@ def build(titles, batch, cfg, num, col_letter, quote):
                 skipped[kind] += 1  # disaring sebelum cek dobel: baris Delivered milik username yang sama tetap dihitung
                 continue
             c = creators.setdefault(u, {'prov': None, 'addr': False})
-            if kind in c:  # username dobel di satu tab -> hanya baris pertama (aturan owner)
-                dupes += 1
-                continue
             address = str(cell(cell(v.get('addr', []), i) or [], 0)).strip()
-            c[kind] = (num(cell(cell(v.get('content', []), i) or [], 0)), num(cell(cell(v.get('gmv', []), i) or [], 0)),
-                       first + i)
+            content = num(cell(cell(v.get('content', []), i) or [], 0))
+            gmv = num(cell(cell(v.get('gmv', []), i) or [], 0))
+            if kind in c:  # username dobel di satu tab: ikut dihitung (jumlah, konten dan GMV)
+                dupes.append(first + i)
+                c[kind][0] += content
+                c[kind][1] += gmv
+                c[kind][3] += 1
+            else:
+                c[kind] = [content, gmv, first + i, 1]
             c['addr'] = c['addr'] or bool(address)
             c['prov'] = c['prov'] or province_of(address)
         if dupes:
-            warnings.append(f'{dupes} baris dengan username dobel di tab "{tab}" tidak dihitung (hanya baris pertama).')
+            duplicates += len(dupes)
+            warnings.append(f'{len(dupes)} baris dengan username dobel di tab "{tab}" ikut dihitung sebagai creator '
+                            f'terpisah (baris {", ".join(map(str, dupes[:15]))}{" …" if len(dupes) > 15 else ""}).')
 
     blank = lambda: {'creators': 0, 'sv': 0, 'ls': 0, 'video': 0, 'live': 0, 'gmvSv': 0, 'gmvLs': 0}  # noqa: E731
     per, unknown, totals = {}, blank(), blank()
@@ -174,10 +183,10 @@ def build(titles, batch, cfg, num, col_letter, quote):
     for c in creators.values():
         target = per.setdefault(c['prov'], blank()) if c['prov'] else unknown
         for box in (target, totals):
-            box['creators'] += 1
+            box['creators'] += 1 + sum(c[kind][3] - 1 for kind in cols if kind in c)
             for kind, count_key, gmv_key in (('sv', 'video', 'gmvSv'), ('ls', 'live', 'gmvLs')):
                 if kind in c:
-                    box[kind] += 1
+                    box[kind] += c[kind][3]
                     box[count_key] += c[kind][0]
                     box[gmv_key] += c[kind][1]
         if not c['prov']:
@@ -194,5 +203,6 @@ def build(titles, batch, cfg, num, col_letter, quote):
         'totals': rounded(totals),
         'sources': {k: t for k, (t, _, _) in cols.items()},
         'skipped': skipped,
+        'duplicates': duplicates,
         'warnings': warnings,
     }

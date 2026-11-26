@@ -3137,7 +3137,7 @@
       <td class="n nw">${rpFull(p.gmvSv)}</td><td class="n nw">${rpFull(p.gmvLs)}</td><td class="n nw">${rpFull(p.gmvSv + p.gmvLs)}</td>`;
     const empty = S.geo && !S.geo.error ? S.geo.provinces.map((p) => p.n).filter((n) => !d.provinces.some((p) => p.name === n)).sort() : [];
     page.innerHTML = `${warningBanner({ warnings: notes })}
-      <div class="stats">${tile('Total creator', int(t.creators), 'username unik, SV + LS')}${tile('Creator SV', int(t.sv), `${int(t.video)} video`)}${tile('Creator LS', int(t.ls), `${int(t.live)} sesi live`)}
+      <div class="stats">${tile('Total creator', int(t.creators), d.duplicates ? `SV + LS digabung, termasuk ${int(d.duplicates)} baris username dobel` : 'username unik, SV + LS')}${tile('Creator SV', int(t.sv), `${int(t.video)} video`)}${tile('Creator LS', int(t.ls), `${int(t.live)} sesi live`)}
         ${tile('Provinsi terjangkau', `${d.provinces.length} / 38`)}${top ? tile('Provinsi terbanyak', esc(top.name), `${int(top.creators)} creator (${pct(share(top.creators))})`) : ''}</div>
       <section class="q"><h2>Peta sebaran creator</h2>
         <p class="cap">Provinsi diambil dari alamat creator di tab ${Object.values(d.sources).map(esc).join(' dan ')}. Creator yang ada di kedua daftar dihitung sekali. Nama, nomor HP dan alamat tidak dikirim ke dashboard.</p>
@@ -4299,6 +4299,7 @@
     'Klik nama provinsi untuk menyorotnya di peta.': 'Click a province name to highlight it on the map.',
   });
   TPL.push(
+    ['SV + LS digabung, termasuk {} baris username dobel', 'SV + LS combined, including {1} duplicate username rows'],
     ['Data s.d. {}, sisa {} hari.', 'Data through {1}, {2} days left.'], ['Bulan sudah selesai ({}).', 'Month finished ({1}).'], ['Proyeksi landing {}', 'Landing projection {1}'],
     ['Kalau laju sekarang berlanjut, {} mendarat di {} ({} dari target), sudah di atas target.', 'If the current pace continues, {1} lands at {2} ({3} of target), already above target.'],
     ['Kalau laju sekarang berlanjut, {} mendarat di {} ({} dari target), kurang {}.', 'If the current pace continues, {1} lands at {2} ({3} of target), short by {4}.'],

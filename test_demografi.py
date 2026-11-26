@@ -72,15 +72,15 @@ cfg = {'sv': {'tab': 'SV', 'content': 'SOW', 'gmv': 'GMV'}, 'ls': {'tab': 'LS', 
 num = lambda v: float(str(v).replace(',', '') or 0)  # noqa: E731
 res = d.build(['SV', 'LS'], batch, cfg, num, lambda i: chr(65 + i), lambda t: f"'{t}'")
 by = {p['name']: p for p in res['provinces']}
-assert by['Jawa Barat'] == {'name': 'Jawa Barat', 'creators': 1, 'sv': 1, 'ls': 1, 'video': 4, 'live': 3, 'gmvSv': 1000,
-                            'gmvLs': 500}, by['Jawa Barat']
+assert by['Jawa Barat'] == {'name': 'Jawa Barat', 'creators': 2, 'sv': 2, 'ls': 1, 'video': 13, 'live': 3,
+                            'gmvSv': 10999, 'gmvLs': 500}, by['Jawa Barat']
 assert by['Bali']['creators'] == 1 and by['Aceh']['gmvLs'] == 2000
-assert res['totals']['creators'] == 4 and res['unknown']['creators'] == 1 and res['unknown']['emptyAddress'] == 1
+assert res['duplicates'] == 1 and res['totals']['creators'] == 5 and res['unknown']['creators'] == 1 and res['unknown']['emptyAddress'] == 1
 assert res['unknown']['rows'] == {'sv': [7]}, res['unknown']
 # bukan Delivered: tidak dihitung; baris Delivered berikutnya milik username yang sama tetap masuk (dodi -> Aceh)
 assert res['skipped'] == {'sv': 2, 'ls': 1}, res['skipped']
-assert by['Bali']['video'] == 2 and by['Aceh']['live'] == 1 and res['totals']['video'] == 7, res['totals']
-assert any('dobel' in w for w in res['warnings'])
+assert by['Bali']['video'] == 2 and by['Aceh']['live'] == 1 and res['totals']['video'] == 16, res['totals']
+assert any('dobel' in w and 'baris 6' in w for w in res['warnings']), res['warnings']
 payload = json.dumps(res).lower()
 for private in ('ani"', 'budi', 'cici', 'dodi', 'eka"', 'fani', 'jalan contoh', 'nama lengkap', 'username :'):
     assert private not in payload, f'data pribadi ikut ke payload: {private}'
