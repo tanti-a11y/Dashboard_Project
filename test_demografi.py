@@ -44,11 +44,13 @@ assert {p['n'] for p in peta['provinces']} == set(d.PROVINCES), {p['n'] for p in
 
 # agregat dari sheet tiruan (header di baris 3)
 SHEETS = {
-    'SV': [['x'], [], ['No', 'CreatorUsername', 'Alamat', 'SOW', 'GMV'],
-           ['1', 'Ani', form('Jawa Barat'), 4, 1000], ['2', 'budi', form('Bali'), 2, 0],
-           ['3', 'ANI', form('Bali'), 9, 9999], ['4', 'cici', '', 1, 5], []],
-    'LS': [['No', 'CreatorUsername', 'Alamat', 'Live Streaming', 'GMV LS'],
-           ['1', 'ani', form(''), 3, 500], ['2', 'dodi', form('Aceh'), 1, '2,000']],
+    'SV': [['x'], [], ['No', 'CreatorUsername', 'Alamat', 'SOW', 'GMV', 'Status Produk'],
+           ['1', 'Ani', form('Jawa Barat'), 4, 1000, 'Delivered'], ['2', 'budi', form('Bali'), 2, 0, ' delivered '],
+           ['3', 'ANI', form('Bali'), 9, 9999, 'Delivered'], ['4', 'cici', '', 1, 5, 'Delivered'], [],
+           ['5', 'eka', form('Bali'), 7, 700, 'On Process'], ['6', 'fani', form('Bali'), 7, 700, '']],
+    'LS': [['No', 'CreatorUsername', 'Alamat', 'Live Streaming', 'GMV LS', 'Status Produk'],
+           ['1', 'dodi', form('Bali'), 8, 800, 'On Process'], ['2', 'ani', form(''), 3, 500, 'Delivered'],
+           ['3', 'dodi', form('Aceh'), 1, '2,000', 'Delivered']],
 }
 
 
@@ -75,8 +77,11 @@ assert by['Jawa Barat'] == {'name': 'Jawa Barat', 'creators': 1, 'sv': 1, 'ls': 
 assert by['Bali']['creators'] == 1 and by['Aceh']['gmvLs'] == 2000
 assert res['totals']['creators'] == 4 and res['unknown']['creators'] == 1 and res['unknown']['emptyAddress'] == 1
 assert res['unknown']['rows'] == {'sv': [7]}, res['unknown']
+# bukan Delivered: tidak dihitung; baris Delivered berikutnya milik username yang sama tetap masuk (dodi -> Aceh)
+assert res['skipped'] == {'sv': 2, 'ls': 1}, res['skipped']
+assert by['Bali']['video'] == 2 and by['Aceh']['live'] == 1 and res['totals']['video'] == 7, res['totals']
 assert any('dobel' in w for w in res['warnings'])
 payload = json.dumps(res).lower()
-for private in ('ani"', 'budi', 'cici', 'dodi', 'jalan contoh', 'nama lengkap', 'username :'):
+for private in ('ani"', 'budi', 'cici', 'dodi', 'eka"', 'fani', 'jalan contoh', 'nama lengkap', 'username :'):
     assert private not in payload, f'data pribadi ikut ke payload: {private}'
 print('OK')

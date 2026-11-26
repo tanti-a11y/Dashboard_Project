@@ -3111,11 +3111,11 @@
     S.charts = {};
     const page = $('#page'), d = S.data.demografi, metric = DEMO_UKUR[state.sp.get('ukur')] ? state.sp.get('ukur') : '';
     document.title = `Demografi · Affiliate ${B().name}`;
-    $('#tophead').innerHTML = `<h1 class="ptitle">Demografi Creator</h1><p class="psub">${d && d.sources ? 'Data kumulatif, tidak mengikuti filter bulan' : esc(B().name)}</p>`;
+    $('#tophead').innerHTML = `<h1 class="ptitle">Demografi Creator</h1><p class="psub">${d && d.sources ? 'Hanya Status Produk Delivered · Data kumulatif, tidak mengikuti filter bulan' : esc(B().name)}</p>`;
     if (!d || d.error || !d.totals.creators) {
       $('#filters').innerHTML = '';
       page.innerHTML = `${d && d.warnings ? warningBanner(d) : ''}<div class="state" ${d && d.error ? 'role="alert"' : ''}><h2>${d && d.error ? 'Data demografi gagal dibaca' : 'Data demografi belum tersedia'}</h2>
-        <p>${d && d.error ? esc(d.error) : d ? 'Belum ada creator yang terbaca di daftar creator kumulatif.' : `Sheet ${sheetName()} belum disambungkan ke halaman Demografi.`}</p>
+        <p>${d && d.error ? esc(d.error) : d ? 'Belum ada creator berstatus produk Delivered yang terbaca di daftar creator kumulatif.' : `Sheet ${sheetName()} belum disambungkan ke halaman Demografi.`}</p>
         <p><a href="${hrefFor('ringkasan')}">&larr; Kembali ke Ringkasan</a></p></div>`;
       presenceMaybe();
       return;
@@ -3141,6 +3141,7 @@
         ${tile('Provinsi terjangkau', `${d.provinces.length} / 38`)}${top ? tile('Provinsi terbanyak', esc(top.name), `${int(top.creators)} creator (${pct(share(top.creators))})`) : ''}</div>
       <section class="q"><h2>Peta sebaran creator</h2>
         <p class="cap">Provinsi diambil dari alamat creator di tab ${Object.values(d.sources).map(esc).join(' dan ')}. Creator yang ada di kedua daftar dihitung sekali. Nama, nomor HP dan alamat tidak dikirim ke dashboard.</p>
+        <p class="cap">Hanya baris dengan Status Produk <b>Delivered</b> yang dihitung.${Object.entries(d.skipped || {}).map(([k, n]) => ` Tab ${esc(d.sources[k])}: ${int(n)} baris berstatus lain tidak dihitung.`).join('')}</p>
         ${demoMap(metric)}</section>
       <section class="q"><h2>Peringkat provinsi</h2><p class="cap">Diurutkan menurut ${esc(DEMO_UKUR[metric][0])}. Klik nama provinsi untuk menyorotnya di peta.</p>
         <div class="tablewrap"><table><thead><tr><th class="n">No</th><th>Provinsi</th><th class="n">Creator</th><th>% creator</th><th class="n">Creator SV</th><th class="n">Creator LS</th><th class="n">Video SV</th><th class="n">Sesi live</th><th class="n">GMV SV</th><th class="n">GMV LS</th><th class="n">GMV total</th></tr></thead>
@@ -4287,6 +4288,7 @@
   // terjemahan halaman Demografi
   Object.assign(EN, {
     'Demografi': 'Demographics', 'Demografi Creator': 'Creator Demographics', 'Data kumulatif, tidak mengikuti filter bulan': 'Cumulative data, not affected by the month filter',
+    'Hanya Status Produk Delivered': 'Delivered product status only',
     'Warna peta': 'Map colour', 'Semua creator': 'All creators', 'Total creator': 'Total creators', 'username unik, SV + LS': 'unique usernames, SV + LS',
     'Provinsi terjangkau': 'Provinces reached', 'Provinsi terbanyak': 'Top province', 'Peta sebaran creator': 'Creator distribution map',
     'Perbesaran Pulau Jawa': 'Java close-up', 'Peringkat provinsi': 'Province ranking', 'Provinsi': 'Province', '% creator': '% of creators',

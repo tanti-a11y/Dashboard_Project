@@ -1,5 +1,6 @@
 """
 Demografi creator per provinsi (halaman Demografi, user 26 Nov 2026) dari tab daftar creator kumulatif.
+Hanya baris dengan Status Produk "Delivered" yang dihitung (permintaan user 26 Nov 2026).
 
 PRIVASI: kolom Alamat berisi data pribadi (nama, nomor HP, alamat rumah). Dibaca HANYA di server untuk mengambil nama
 provinsi; yang dikirim ke browser hanya angka agregat per provinsi + nomor baris yang provinsinya tidak dikenali.
@@ -102,13 +103,16 @@ def province_of(address):
     return ALIAS.get(squash(hits[-1].group(1))) if hits else None
 
 
+DELIVERED = 'delivered'  # isi kolom Status Produk yang dihitung (tanpa beda huruf besar & spasi tepi)
+
+
 def norm_head(v):
     return re.sub(r'\s+', '', str(v)).lower()
 
 
 def build(titles, batch, cfg, num, col_letter, quote):
     """cfg = {'sv'|'ls': {'tab', 'content': header jumlah konten, 'gmv': header GMV}}.
-    -> {'provinces': [...], 'unknown': {...}, 'totals': {...}, 'sources': {...}, 'warnings': [...]}"""
+    -> {'provinces': [...], 'unknown': {...}, 'totals': {...}, 'sources': {...}, 'skipped': {...}, 'warnings': [...]}"""
     cell = lambda r, i: r[i] if i < len(r) else ''  # noqa: E731
     warnings, found = [], {}
     for kind, c in cfg.items():
@@ -126,7 +130,8 @@ def build(titles, batch, cfg, num, col_letter, quote):
             warnings.append(f'Tab "{tab}": baris header "CreatorUsername" tidak ditemukan di 40 baris pertama.')
             continue
         head = [norm_head(v) for v in rows[h]]
-        want = {'user': 'CreatorUsername', 'addr': 'Alamat', 'content': cfg[kind]['content'], 'gmv': cfg[kind]['gmv']}
+        want = {'user': 'CreatorUsername', 'addr': 'Alamat', 'status': 'Status Produk', 'content': cfg[kind]['content'],
+                'gmv': cfg[kind]['gmv']}
         lost = [n for n in want.values() if head.count(norm_head(n)) != 1]
         if lost:
             warnings.append(f'Tab "{tab}": kolom {", ".join(lost)} tidak ditemukan (atau ada lebih dari satu).')
@@ -140,11 +145,16 @@ def build(titles, batch, cfg, num, col_letter, quote):
         got.setdefault(kind, {})[key] = v
 
     creators = {}  # username -> {'prov', 'sv': (konten, gmv, baris), 'ls': (...), 'addr': ada isi alamat?}
+    skipped = {}  # jenis -> jumlah baris ber-username yang statusnya bukan Delivered
     for kind, (tab, first, _) in cols.items():
         v, dupes = got.get(kind, {}), 0
+        skipped[kind] = 0
         for i, ur in enumerate(v.get('user', [])):
             u = str(cell(ur, 0)).strip().lower()
             if not u:
+                continue
+            if str(cell(cell(v.get('status', []), i) or [], 0)).strip().lower() != DELIVERED:
+                skipped[kind] += 1  # disaring sebelum cek dobel: baris Delivered milik username yang sama tetap dihitung
                 continue
             c = creators.setdefault(u, {'prov': None, 'addr': False})
             if kind in c:  # username dobel di satu tab -> hanya baris pertama (aturan owner)
@@ -183,5 +193,6 @@ def build(titles, batch, cfg, num, col_letter, quote):
                     'rows': {k: sorted(v)[:15] for k, v in rows_unknown.items() if v}},
         'totals': rounded(totals),
         'sources': {k: t for k, (t, _, _) in cols.items()},
+        'skipped': skipped,
         'warnings': warnings,
     }
