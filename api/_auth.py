@@ -28,13 +28,29 @@ def _cookie(payload):
     return f'{COOKIE}={body}.{_sign(body)}; Max-Age={max_age}; Path=/; HttpOnly; Secure; SameSite=Lax'
 
 
-def make_cookie(email, name='', hd='', pic=''):
+def make_cookie(email, name='', hd='', pic='', via=''):
     # hd (hosted domain Google) ikut disimpan supaya allowlist bisa dicek ulang tiap request
     pic = pic if (pic or '').startswith(GOOGLE_PIC) and len(pic) <= 400 else ''
     now = int(time.time())
     # a = aktivitas terakhir yang terkonfirmasi (login = aktivitas), x = batas mutlak,
     # i = ID sesi acak per login: DELETE dari tab/respons lama hanya menghapus sesi yang memang dimaksud
-    return _cookie({'e': email, 'n': name[:60], 'h': hd or '', 'p': pic, 'a': now, 'x': now + MAX_AGE, 'i': secrets.token_hex(8)})
+    # v = 'code' untuk login kode (email di luar daftar akses)
+    return _cookie({'e': email, 'n': name[:60], 'h': hd or '', 'p': pic, 'a': now, 'x': now + MAX_AGE, 'i': secrets.token_hex(8),
+                    **({'v': via} if via else {})})
+
+
+def code_login_enabled():
+    """Login kode hanya di dashboard external dan hanya bila ada domain tim yang boleh membuat kode."""
+    return all(os.environ.get(k, '').strip() for k in ('EXTERNAL_BRAND', 'ALLOWED_DOMAINS'))
+
+
+def can_invite(s):
+    """Boleh membuat kode: hanya tim (login Google dengan domain di ALLOWED_DOMAINS).
+    Email perorangan di ALLOWED_EMAILS dan sesi login kode tidak boleh."""
+    if not s or s.get('v') or not code_login_enabled():
+        return False
+    domains = {d.strip().lower() for d in os.environ['ALLOWED_DOMAINS'].split(',') if d.strip()}
+    return (s.get('e') or '').lower().rpartition('@')[2] in domains or (s.get('h') or '').lower() in domains
 
 
 def renew_cookie(s):
@@ -112,7 +128,11 @@ def session_email(cookie_header):
 def authorized(cookie_header):
     """Sesi yang sah DAN emailnya masih ada di allowlist saat ini (akses dicabut = langsung ditolak)."""
     s = session(cookie_header)
-    return s if s and is_allowed(s.get('e'), s.get('h')) else None
+    if not s:
+        return None
+    if s.get('v') == 'code':  # sesi login kode: dicabut dengan mematikan login kode (atau habis sendiri dalam 24 jam)
+        return s if code_login_enabled() else None
+    return s if is_allowed(s.get('e'), s.get('h')) else None
 
 
 def deny_reason(email, hosted_domain, verified):

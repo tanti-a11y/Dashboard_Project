@@ -442,10 +442,49 @@
     setInterval(check, 60e3);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   }
+  // login kode: kirim form ke /api/login, pesan gagal di `msg`
+  const codeForm = (form, msg, body, done) => {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector('button');
+      btn.disabled = true;
+      msg.textContent = 'Mohon tunggu…';
+      try {
+        const r = await api('POST', body());
+        const d = await r.json().catch(() => ({}));
+        msg.textContent = r.ok ? '' : d.error || 'Gagal. Coba lagi.';
+        if (r.ok) done(d);
+      } catch (err) { msg.textContent = 'Tidak bisa menghubungi server. Coba lagi.'; }
+      btn.disabled = false;
+    };
+  };
+  // email di luar daftar akses: masuk dengan kode yang dibuat tim WEI
+  function showCodeLogin(msg) {
+    $('#lcode').hidden = false;
+    codeForm($('#fcode'), msg, () => ({ email: $('#cmail').value, code: $('#ccode').value }), () => location.reload());
+  }
+  // tim WEI: buat kode untuk satu email lalu teruskan sendiri
+  function setupInvite() {
+    const dlg = $('#dinv'), msg = $('#imsg'), copy = $('#icopy');
+    let text = '';
+    $('#invite').hidden = false;
+    $('#invite').onclick = () => { $('#finv').reset(); $('#iout').hidden = true; msg.textContent = ''; dlg.showModal(); };
+    $('#imail').oninput = () => { $('#iout').hidden = true; }; // kode lama tidak berlaku untuk email yang sedang diketik
+    codeForm($('#finv'), msg, () => ({ invite: $('#imail').value }), (d) => {
+      $('#icode').textContent = d.code;
+      $('#iinfo').textContent = `Untuk ${d.email}, berlaku sampai ${d.until}.`;
+      text = `Kode akses Dashboard Affiliate NPURE\nLink: ${location.origin}\nEmail: ${d.email}\nKode: ${d.code}\nBerlaku sampai ${d.until}.`;
+      copy.textContent = 'Salin pesan';
+      $('#iout').hidden = false;
+    });
+    copy.onclick = () => navigator.clipboard.writeText(text).then(() => { copy.textContent = 'Tersalin'; })
+      .catch(() => { msg.textContent = 'Tidak bisa menyalin otomatis. Blok kodenya lalu salin manual.'; });
+  }
   async function showLogin(cfg) {
     $('.shell').hidden = true;
     $('#login').hidden = false;
     const msg = $('#lmsg');
+    if (cfg.codeLogin) showCodeLogin(msg); // sebelum skrip Google: tetap tampil walau tombol Google gagal termuat
     if (!cfg.clientId) { msg.textContent = 'Login belum diatur. Hubungi tim Warna Emas Indonesia.'; return; }
     await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = rej; document.head.appendChild(s); })
       .catch(() => { msg.textContent = 'Tombol login Google tidak termuat. Cek koneksi lalu muat ulang.'; });
@@ -469,6 +508,7 @@
     $('#who').innerHTML = `<b>${b(me.name || '')}</b><br>${b(me.email)}`;
     $('#main').innerHTML = '<section class="card"><h2>Memuat data…</h2><p class="cap">Biasanya selesai dalam beberapa detik.</p></section>';
     watchSession();
+    if (me.canInvite) setupInvite();
     const [r, geo] = await Promise.all([fetch('/api/data', { credentials: 'same-origin' }), fetch('/peta-indonesia.json').then((x) => (x.ok ? x.json() : null)).catch(() => null)]);
     if (r.status === 401) return expire();
     const body = await r.json();

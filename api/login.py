@@ -2,6 +2,8 @@
 /api/login
   GET    -> {clientId, email|null, name, idleIn, ended}  status sesi BACA SAJA (tidak memperpanjang sesi)
   POST   -> {credential: <ID token Google>} -> set cookie sesi kalau email diizinkan
+            login kode (dashboard external saja): {invite: email} dari sesi tim -> {code, until};
+            {email, code} -> set cookie sesi
   PUT    -> perpanjang sesi karena ada interaksi pengguna (a = sekarang; batas mutlak x tetap). Sesi tidak sah -> 401
   DELETE -> hapus cookie (Keluar). ?sid=<id>: hanya bila cookie saat ini sesi itu (sesi login yang lebih baru dibiarkan)
 """
@@ -14,6 +16,7 @@ from http.server import BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _auth  # noqa: E402
+import _code  # noqa: E402
 
 
 class handler(BaseHTTPRequestHandler):
@@ -25,7 +28,8 @@ class handler(BaseHTTPRequestHandler):
                          # detik sampai batas 1 jam menurut server (aktivitas terakhir terkonfirmasi + 1 jam); relatif,
                          # jadi tidak bergantung jam perangkat. Untuk koordinasi antar tab / mode tanpa storage.
                          'idleIn': s['a'] + _auth.IDLE - int(time.time()) if s else None, 'sid': s.get('i') if s else None,
-                         'ended': None if s else _auth.ended(cookie)})
+                         'ended': None if s else _auth.ended(cookie), 'codeLogin': _auth.code_login_enabled(),
+                         'canInvite': _auth.can_invite(s)})
 
     def do_PUT(self):
         cookie = self.headers.get('Cookie')
@@ -34,13 +38,45 @@ class handler(BaseHTTPRequestHandler):
             return self._send(401, {'error': 'Sesi berakhir, silakan masuk lagi.', 'ended': _auth.ended(cookie)})
         self._send(200, {'idleIn': _auth.IDLE, 'sid': s.get('i')}, cookie=_auth.renew_cookie(s))
 
+    def _code_login(self, data):
+        if not _auth.code_login_enabled():
+            return self._send(404, {'error': 'Login kode tidak tersedia.'})
+        inviting = 'invite' in data
+        if inviting:
+            team = _auth.authorized(self.headers.get('Cookie'))
+            if not _auth.can_invite(team):
+                return self._send(403, {'error': 'Hanya tim Warna Emas Indonesia yang bisa membuat kode.'})
+        email = _code.clean_email(data.get('invite' if inviting else 'email'))
+        if not email:
+            return self._send(400, {'error': 'Alamat email tidak valid.'})
+        if inviting:
+            code, until = _code.create(email)
+            print(f"kode dibuat: untuk={email} oleh={team['e']}")
+            return self._send(200, {'email': email, 'code': code, 'until': until})
+        if not _code.verify(email, data.get('code')):
+            return self._send(403, {'error': 'Kode salah atau sudah kedaluwarsa.'})
+        print(f'login kode: email={email}')
+        name = email.partition('@')[0]
+        cookie = _auth.make_cookie(email, name, via='code')
+        s = _auth.session(cookie.split(';')[0])
+        self._send(200, {'email': email, 'name': name, 'picture': '', 'sid': s.get('i')}, cookie=cookie)
+
     def do_POST(self):
+        try:
+            length = int(self.headers.get('Content-Length') or 0)
+            data = json.loads(self.rfile.read(length) or b'{}')
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            return self._send(400, {'error': 'Permintaan tidak valid.'})
+        if 'email' in data or 'invite' in data:
+            return self._code_login(data)
+
         from google.auth.transport.requests import Request
         from google.oauth2 import id_token
 
         try:
-            length = int(self.headers.get('Content-Length') or 0)
-            token = json.loads(self.rfile.read(length) or b'{}').get('credential', '')
+            token = data.get('credential', '')
             info = id_token.verify_oauth2_token(token, Request(), os.environ['GOOGLE_CLIENT_ID'])
         except Exception:  # noqa: BLE001 -- token rusak/kedaluwarsa = gagal login biasa
             return self._send(400, {'error': 'Login Google gagal diverifikasi. Coba masuk lagi.'})

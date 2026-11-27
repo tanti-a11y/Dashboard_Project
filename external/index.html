@@ -286,6 +286,11 @@
   .scale i{background:linear-gradient(90deg,#e2f1e4,#103e22)}
   .scale .none{margin-left:12px;display:flex;align-items:center;gap:6px} .scale .none i{width:14px;background:#e9e9ec}
   .rep h1{border-bottom-color:var(--brand)} .rep h2{color:var(--brand)} .rep tbody tr:nth-child(even) td{background:#f3f8f4}
+  .lcode{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)} .lcode h2{font-size:14px;margin:0 0 10px}
+  .lcode form,.dform{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px} .lcode input,.dform input{flex:1 1 180px;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+  #dinv{width:min(420px,calc(100vw - 32px));border:0;border-radius:14px;box-shadow:var(--shadow);padding:22px 24px} #dinv::backdrop{background:rgba(0,0,0,.55)}
+  #dinv h2{margin:0 0 6px;font-size:18px} #dinv p{color:var(--ink2);font-size:14px;margin:0 0 14px} #dinv #iout{margin-bottom:14px}
+  .icode{font-size:30px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--bg);border-radius:10px;padding:12px;margin-bottom:10px;user-select:all}
   @media print{.side,.fab{display:none!important}}
 </style>
 </head>
@@ -294,6 +299,11 @@
   <div class="lcard"><div class="lhead"><img src="logo-wei.png" alt="Warna Emas Indonesia"></div>
     <div class="lbody"><img src="logo-npure.png" alt="NPURE" class="lbrand"><h1>Dashboard Affiliate NPURE</h1>
       <p>Masuk dengan akun Google untuk melihat performa affiliate.</p><div id="gbtn"></div>
+      <div class="lcode" id="lcode" hidden>
+        <h2>Punya kode akses dari tim WEI?</h2>
+        <form id="fcode"><label class="sr" for="cmail">Email Anda</label><input id="cmail" type="email" required maxlength="254" autocomplete="email" placeholder="Email Anda">
+          <label class="sr" for="ccode">Kode akses</label><input id="ccode" required maxlength="12" autocomplete="one-time-code" autocapitalize="characters" placeholder="Kode 8 karakter"><button class="btn">Masuk dengan kode</button></form>
+      </div>
       <p class="lmsg" id="lmsg" role="status"></p>
       <p class="lpriv"><a href="/privacy.html">Kebijakan privasi</a></p></div></div>
 </section>
@@ -301,11 +311,19 @@
   <aside class="side">
     <div><img src="logo-wei.png" alt="Warna Emas Indonesia"><div class="brandbox"><img src="logo-npure.png" alt="NPURE"></div><div class="sub">Affiliate NPURE</div></div>
     <nav class="nav" id="nav"></nav>
-    <div class="foot"><div id="who"></div><button class="out" id="logout" type="button">Keluar</button><p>Sumber: laporan tim WEI, diperbarui otomatis.</p></div>
+    <div class="foot"><div id="who"></div><button class="out" id="invite" type="button" hidden>Buat kode</button> <button class="out" id="logout" type="button">Keluar</button><p>Sumber: laporan tim WEI, diperbarui otomatis.</p></div>
   </aside>
   <main id="main"></main>
 </div>
 <div id="print"></div>
+<dialog id="dinv" aria-labelledby="dinvh">
+  <h2 id="dinvh">Buat kode akses</h2>
+  <p>Untuk orang di luar WEI. Siapa pun yang menerima kode ini bisa melihat dashboard.</p>
+  <form id="finv" class="dform"><label class="sr" for="imail">Email penerima</label><input id="imail" type="email" required maxlength="254" autocomplete="off" placeholder="Email penerima"><button class="btn">Buat kode</button></form>
+  <div id="iout" hidden><div class="icode" id="icode"></div><p id="iinfo"></p><button class="btn" id="icopy" type="button">Salin pesan</button></div>
+  <p class="lmsg" id="imsg" role="status"></p>
+  <form method="dialog"><button class="btn ghost">Tutup</button></form>
+</dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
 <script src="/app.js" defer></script>
