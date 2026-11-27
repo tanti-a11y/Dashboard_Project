@@ -58,6 +58,8 @@ def users_payload(now):
 
 class handler(BaseHTTPRequestHandler):
     def _who(self):
+        if os.environ.get('EXTERNAL_BRAND', '').strip():  # daftar pengguna tidak ada di dashboard external
+            return None
         cookie = self.headers.get('Cookie')
         s = _auth.authorized(cookie)
         return s or None

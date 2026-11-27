@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler
 sys.path.insert(0, os.path.dirname(__file__))
 import _auth  # noqa: E402
 import _demografi  # noqa: E402
+import _external  # noqa: E402
 
 SPREADSHEET_ID = '1ZBOvn5fReBECSzgXrAS6SNuq7tWDaem9Cf_QhQN4b_8'  # [INT] PZ Cussons
 # Brand yang dikenal server (enum tetap, bukan ID sheet dari klien). None = dashboard belum siap.
@@ -1381,6 +1382,25 @@ def get_data(brand='cussons', force=False):
     return c['data']
 
 
+# dashboard external: project Vercel terpisah dengan env EXTERNAL_BRAND; hanya brand itu, payload daftar putih
+EXTERNAL_BRANDS = {'npure'}
+
+
+def external_brand():
+    """None = dashboard internal. Nilai env yang tidak dikenal tetap dianggap external (ditolak, bukan jadi internal)."""
+    return os.environ.get('EXTERNAL_BRAND', '').strip().lower() or None
+
+
+def get_external(brand):
+    c = _cache.setdefault('external:' + brand, {'at': 0, 'data': None})
+    if not c['data'] or time.time() - c['at'] >= CACHE_TTL:
+        data = get_data(brand, force=True)
+        titles, batch, _ = fetch_sheets(BRANDS[brand])
+        c['data'] = _external.build(brand, data, titles, batch, content_columns, num)
+        c['at'] = time.time()
+    return c['data']
+
+
 def parse_query(path):
     """-> (brand, refresh). brand None = ditolak: kosong, ganda atau tidak dikenal. Tanpa ?brand = cussons."""
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(path or '').query, keep_blank_values=True)
@@ -1393,6 +1413,9 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not _auth.authorized(self.headers.get('Cookie')):  # allowlist dicek ulang tiap request
             return self._send(401, {'error': 'Sesi berakhir atau akses sudah dicabut, silakan masuk lagi.'})
+        ext = external_brand()
+        if ext:
+            return self._external(ext)
         brand, force = parse_query(self.path)
         if brand is None:
             return self._send(400, {'error': 'Brand tidak dikenal.'})
@@ -1405,6 +1428,19 @@ class handler(BaseHTTPRequestHandler):
             print(f'[api/data] error ref={ref}', file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             return self._send(502, {'error': f'Data dari sheet gagal dibaca (kode {ref}).'})
+        self._send(200, data)
+
+    def _external(self, brand):
+        asked = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path or '').query, keep_blank_values=True).get('brand')
+        if brand not in EXTERNAL_BRANDS or (asked and asked != [brand]):
+            return self._send(400, {'error': 'Brand tidak dikenal.'})
+        try:
+            data = get_external(brand)
+        except Exception:  # noqa: BLE001 -- detail cuma di log server
+            ref = uuid.uuid4().hex[:8]
+            print(f'[api/data external] error ref={ref}', file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            return self._send(502, {'error': f'Data belum bisa dibaca (kode {ref}).'})
         self._send(200, data)
 
     def _send(self, code, body):

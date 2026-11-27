@@ -1,0 +1,482 @@
+// Dashboard Affiliate NPURE untuk pihak brand (external). Menu meniru dashboard klien Blood.
+// Data: /api/data (payload daftar putih, api/_external.py). Peta: /peta-indonesia.json.
+'use strict';
+(() => {
+  const BRAND = 'NPURE';
+  const BULAN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const CH = [
+    { k: 'ls', n: 'Live', long: 'Live Streaming', c: 'var(--ls)', hex: '#2a78d6' },
+    { k: 'sv', n: 'Video', long: 'Short Video', c: 'var(--sv)', hex: '#eb6834' },
+    { k: 'sl', n: 'Sharelink', long: 'Sharelink', c: 'var(--sl)', hex: '#1baf7a' },
+  ];
+  const PAGES = [['ringkasan', 'Ringkasan'], ['creator', 'Creator'], ['produk', 'Produk'], ['konten', 'Konten'], ['kampanye', 'Kampanye'], ['peta', 'Peta Creator']];
+  let K = null, GEO = null;
+  const u = { mi: 0, page: 'ringkasan', back: 'ringkasan', charts: {}, mapMode: 'n', cq: '', cn: 25, cs: 'cur', cd: -1, cx: null, nbAll: false, mv10: false, prov: '' };
+
+  // ---------- util ----------
+  const $ = (s) => document.querySelector(s);
+  const b = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (x, d = 0) => (x || 0).toLocaleString('id-ID', { maximumFractionDigits: d });
+  const rpFull = (x) => 'Rp' + num(Math.round(x || 0));
+  function rp(x) {
+    const a = Math.abs(x || 0), s = x < 0 ? '-' : '';
+    if (a >= 1e9) return `${s}Rp${num(a / 1e9, 2)} M`;
+    if (a >= 1e6) return `${s}Rp${num(a / 1e6, 2)} jt`;
+    if (a >= 1e3) return `${s}Rp${num(Math.round(a / 1e3))} rb`;
+    return `${s}Rp${num(Math.round(a))}`;
+  }
+  const pc = (x, d = 0) => (x == null || !isFinite(x) ? '—' : num(x * 100, d) + '%');
+  const signed = (x) => (x >= 0 ? '+' : '') + pc(x);
+  const sum = (a, f = (v) => v) => a.reduce((s, v) => s + (f(v) || 0), 0);
+  const total = (c) => c.ls + c.sv + c.sl;
+  const shortName = (t) => { const s = String(t).split('|')[0].trim(); return s.length > 52 ? s.slice(0, 50) + '…' : s; };
+  const safeUrl = (s) => (/^https:\/\/www\.tiktok\.com\//.test(s || '') ? s : '');
+  const dm = (iso) => (iso ? `${+iso.slice(8, 10)} ${BLN[+iso.slice(5, 7)]}` : '—');
+  const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+  const hms = (min) => (min == null ? '—' : `${Math.floor(min / 60)} j ${min % 60} m`);
+
+  const ICON = {
+    good: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="var(--good)"/><path d="M3.8 7.2l2.1 2.1 4.3-4.6" stroke="#fff" stroke-width="1.8" fill="none"/></svg>',
+    warn: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="var(--warn)"/><path d="M3.8 7h6.4" stroke="#000" stroke-width="1.8"/></svg>',
+    crit: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="var(--crit)"/><path d="M4.5 4.5l5 5M9.5 4.5l-5 5" stroke="#fff" stroke-width="1.8"/></svg>',
+    info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4M8 4.7v.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  };
+  const info = (t) => `<span class="info" title="${b(t)}" role="img" aria-label="Penjelasan: ${b(t)}">${ICON.info}</span>`;
+  const level = (r) => (r >= 1 ? 'good' : r >= 0.75 ? 'warn' : 'crit');
+  const statusTag = (r) => `<span class="tag">${ICON[level(r)]} ${{ good: 'Sesuai target', warn: 'Sedikit di bawah', crit: 'Tertinggal' }[level(r)]} (${pc(r, 1)})</span>`;
+  const deltaTag = (a, c) => { const d = a / c - 1; return `<span class="delta"><span style="color:${d >= 0 ? '#5aa9ff' : '#ff8a8a'}">${d >= 0 ? '▲' : '▼'}</span> ${d >= 0 ? 'naik' : 'turun'} ${pc(Math.abs(d), 1)}</span>`; };
+
+  // ---------- olah data ----------
+  const dayRows = (mo) => (mo.daily && mo.daily.total) || [];
+  const daySum = (mo, to) => (dayRows(mo).length ? sum(dayRows(mo).slice(0, to), (t) => t[0] + t[1] + t[2]) : null);
+  const prevOf = (i) => { const p = K.months[i - 1], c = K.months[i]; return p && p.year * 12 + p.m === c.year * 12 + c.m - 1 ? p : null; };
+  const creatorsOf = (mo) => mo.creators.map(([name, ls, sv, sl]) => ({ u: name, ls, sv, sl }));
+
+  function analyze(i) {
+    const cur = K.months[i], prev = prevOf(i), el = cur.cutoff || 0, full = el >= cur.days;
+    const gmv = cur.kpi.gmv[1], target = cur.kpi.gmv[0] || 0;
+    const weeks = cur.weeks.filter((w) => w.from <= el && w.ls != null).map((w) => ({ ...w, gmv: w.ls + w.sv + w.sl }));
+    const wkOK = weeks.length > 0 && weeks.every((w) => w.target > 0);
+    const tTo = !target ? 0 : full ? target : wkOK ? sum(weeks, (w) => w.target * Math.min(1, (Math.min(w.to, el) - w.from + 1) / (w.to - w.from + 1))) : target * el / cur.days;
+    const all = creatorsOf(cur), cr = all.filter((c) => total(c) > 0).sort((a, c) => total(c) - total(a));
+    const before = new Map(prev ? creatorsOf(prev).map((c) => [c.u.toLowerCase(), c]) : []);
+    const newC = prev ? cr.filter((c) => !before.has(c.u.toLowerCase()) || total(before.get(c.u.toLowerCase())) === 0) : [];
+    // pembanding: bulan penuh vs bulan penuh; bulan berjalan vs tanggal yang sama bulan lalu (data harian)
+    let cmp = null;
+    if (prev && full && prev.cutoff >= prev.days) cmp = { label: BULAN[prev.m], a: gmv, b: prev.kpi.gmv[1], tip: 'Total bulan penuh.' };
+    else if (prev && el) {
+      const to = Math.min(el, prev.days), a = daySum(cur, el), c = daySum(prev, to);
+      if (a != null && c) cmp = { label: `1–${to} ${BLN[prev.m]}`, a, b: c, tip: `Tanggal yang sama: 1–${el} ${BLN[cur.m]} dibanding 1–${to} ${BLN[prev.m]}, dari data transaksi harian. Bisa sedikit beda dari total bulan.` };
+    }
+    return { cur, prev, el, full, gmv, target, tTo, wkOK, weeks, all, cr, newC, cmp, M: BLN[cur.m], per: full ? `${BULAN[cur.m]}` : `1–${el} ${BLN[cur.m]}` };
+  }
+
+  // insight sederhana yang dihitung dari angka periode ini (bukan karangan model AI)
+  function insights(A) {
+    const { cur, prev, el, gmv } = A, out = [];
+    if (A.cmp && A.cmp.b) {
+      const d = A.cmp.a / A.cmp.b - 1, pts = [];
+      if (prev) for (const c of CH) {
+        const a = cur.channels[c.k] / (el || 1), p = prev.channels[c.k] / (prev.cutoff || 1);
+        if (p) pts.push(`${c.long}: ${rp(a)} per hari, ${a >= p ? 'naik' : 'turun'} ${pc(Math.abs(a / p - 1))} dari ${BULAN[prev.m]}.`);
+      }
+      out.push({ tone: d >= 0 ? 'up' : 'down', h: `GMV ${d >= 0 ? 'naik' : 'turun'} ${pc(Math.abs(d), 1)} dibanding ${A.cmp.label}`, pts });
+    }
+    if (A.tTo) { const r = gmv / A.tTo; out.push({ tone: r >= 1 ? 'up' : 'down', h: r >= 1 ? `GMV di atas target periode ini (${pc(r)})` : `GMV baru ${pc(r)} dari target periode ini, kurang ${rp(A.tTo - gmv)}`, pts: [`Target bulan ${rp(A.target)}, tercapai ${pc(gmv / A.target, 1)}.`] }); }
+    const chan = CH.map((c) => [c, cur.channels[c.k]]).sort((a, c) => c[1] - a[1])[0];
+    if (gmv) out.push({ tone: 'up', h: `${chan[0].long} menjadi penyumbang GMV terbesar (${pc(chan[1] / gmv)})`, pts: [] });
+    for (const [key, label] of [['sv', 'Video (SV)'], ['ls', 'Sesi live (LS)']]) {
+      const [t, a] = cur.kpi[key];
+      if (t && a != null) { const r = a / (t * Math.min(1, el / cur.days)); out.push({ tone: r >= 1 ? 'up' : 'down', h: `${label}: ${num(a)} dari target bulan ${num(t)} (${pc(a / t)})`, pts: [] }); }
+    }
+    if (A.cr.length && gmv) {
+      const top5 = sum(A.cr.slice(0, 5), total) / gmv;
+      out.push({ tone: top5 > 0.5 ? 'down' : 'up', h: `5 creator teratas menyumbang ${pc(top5)} GMV`, pts: top5 > 0.5 ? ['Konsentrasi tinggi: kalau salah satu berhenti, GMV ikut turun.'] : [] });
+    }
+    if (prev && A.newC.length) out.push({ tone: 'up', h: `${num(A.newC.length)} creator ber-GMV yang bulan lalu belum ber-GMV`, pts: [`Menyumbang ${rp(sum(A.newC, total))}.`] });
+    const p = cur.products;
+    if (p.length) out.push({ tone: 'up', h: `Produk terlaris: ${b(shortName(p[0][1]))}`, pts: [`${rp(p[0][2])}, ${num(p[0][3])} terjual (${pc(p[0][2] / (sum(p, (x) => x[2]) || 1))} dari penjualan produk).`] });
+    const best = [...A.weeks].sort((a, c) => c.gmv - a.gmv)[0];
+    if (best && A.weeks.length > 1) out.push({ tone: 'up', h: `Minggu tertinggi W${best.n} (${best.from}–${best.to} ${A.M}): ${rp(best.gmv)}`, pts: [] });
+    return out;
+  }
+  const insightItem = (x) => `<li class="ins ${x.tone === 'up' ? 'pos' : 'neg'}"><p class="ih"><span class="mk" aria-label="${x.tone === 'up' ? 'positif' : 'perlu perhatian'}">${x.tone === 'up' ? '▲' : '▼'}</span>${x.h}</p>${x.pts.length ? `<ul>${x.pts.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}</li>`;
+  function insightCard(A) {
+    const list = insights(A), first = list.slice(0, 3), rest = list.slice(3);
+    if (!list.length) return '';
+    return `<section class="card insight"><div class="ihead"><h2>Insight</h2><span class="cap">${A.per} · dihitung otomatis dari data</span></div>
+      <ol class="inslist">${first.map(insightItem).join('')}</ol>
+      ${rest.length ? `<details class="more"><summary>Lihat ${rest.length} insight lain</summary><ol class="inslist">${rest.map(insightItem).join('')}</ol></details>` : ''}</section>`;
+  }
+
+  // ---------- komponen ----------
+  const legend = () => `<div class="legend">${CH.map((c) => `<span><i class="dot" style="background:${c.hex}"></i>${c.n}</span>`).join('')}</div>`;
+  const bar = (v, t, color = '#000') => `<div class="tbar"><i style="width:${Math.max(0, Math.min(100, t ? v / t * 100 : 0))}%;background:${color}"></i></div>`;
+  function kpiCard(label, [t, a], fmt = num) {
+    return `<div class="card stat"><div class="k">${label}</div><div class="v">${a == null ? '—' : fmt(a)}</div>
+      <div class="k">${t ? `Target ${fmt(t)}${a == null ? '' : ` · <b style="color:#000">${pc(a / t)}</b>`}` : 'Belum ada target'}</div>${t && a != null ? bar(a, t) : ''}</div>`;
+  }
+  const stat = (label, value, sub) => `<div class="card stat"><div class="k">${label}</div><div class="v">${value}</div><div class="k">${sub || ''}</div></div>`;
+  function ring(done, due, label) {
+    const f = Math.max(0, Math.min(1, done)), g = Math.max(0, Math.min(1, due)), r = 80, c = 2 * Math.PI * r, at = g * 2 * Math.PI;
+    const color = g > 0 ? `var(--${level(done / due)})` : '#fff';
+    return `<div class="ringbox"><div class="ring" role="img" aria-label="Realisasi ${pc(done, 1)} dari target bulan"><svg viewBox="0 0 200 200" aria-hidden="true">
+      <circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--itrack)" stroke-width="16"/>
+      <circle cx="100" cy="100" r="${r}" fill="none" stroke="${color}" stroke-width="16" stroke-linecap="round" stroke-dasharray="${(f * c).toFixed(1)} ${c.toFixed(1)}"/>
+      ${g > 0 ? `<circle cx="${(100 + r * Math.cos(at)).toFixed(1)}" cy="${(100 + r * Math.sin(at)).toFixed(1)}" r="7" fill="#fff" stroke="#000" stroke-width="3"/>` : ''}</svg>
+      <div class="rt"><b>${pc(done, 1)}</b><span>Progres bulan</span></div></div>${g > 0 ? `<div class="rmk"><i></i>${b(label)}: ${pc(due, 1)}</div>` : ''}</div>`;
+  }
+
+  // ---------- Ringkasan ----------
+  function hero(A) {
+    const { cur, gmv, el } = A, lastW = A.weeks.length ? A.weeks[A.weeks.length - 1].n : 0, upto = A.full ? 'bulan' : `s.d. ${el} ${A.M}`;
+    const parts = CH.map((c) => [c, cur.channels[c.k]]), mixSum = sum(parts, (p) => Math.max(0, p[1]));
+    const stats = [
+      ...(A.full ? [] : [[`Target ${upto}${info(A.wkOK ? 'Jumlah target mingguan; minggu yang sedang berjalan dihitung sebagian sesuai hari yang sudah lewat.' : 'Target bulan dibagi rata per hari.')}`, A.tTo ? rp(A.tTo) : '—']]),
+      ['Target bulan', A.target ? rp(A.target) : 'Belum ada'], ['Rata-rata per creator ber-GMV', rp(A.cr.length ? gmv / A.cr.length : 0)]];
+    return `<section class="hero" aria-label="Ringkasan GMV"><div class="hmain">
+      <div class="hlabel">GMV ${A.full ? BULAN[cur.m] : lastW ? `s.d. minggu ${lastW}` : upto}${info(`Jumlah GMV per creator bulan ${BULAN[cur.m]}, data sampai ${el} ${A.M}. Gabungan Live, Video dan Sharelink.`)}</div>
+      <div class="big">${rpFull(gmv)}</div>
+      <div class="hchips">${A.cmp ? `<span class="hchip">vs ${A.cmp.label}${info(A.cmp.tip)} <b>${rp(A.cmp.b)}</b> ${deltaTag(A.cmp.a, A.cmp.b)}</span>` : ''}
+        <span class="hchip">${A.tTo ? `${statusTag(gmv / A.tTo)} <button class="more" type="button" data-goto="mingguan">Lihat rincian</button>` : 'Belum ada target'}</span></div>
+      ${mixSum > 0 ? `<div class="mix" role="img" aria-label="Komposisi GMV">${parts.map(([c, v]) => (v > 0 ? `<span style="width:${v / mixSum * 100}%;background:${c.hex}"></span>` : '')).join('')}</div>` : ''}
+      <div class="mixleg">${parts.map(([c, v]) => `<div><div class="ml-k"><i style="background:${c.hex}"></i>${c.long}</div><div class="ml-v">${rp(v)}</div><div class="ml-s">${pc(gmv ? v / gmv : 0, 1)} dari GMV</div></div>`).join('')}</div></div>
+      <div class="hside">${A.target ? ring(gmv / A.target, A.tTo / A.target, `target ${upto}`) : ''}
+        <div class="hstats">${stats.map(([k, v]) => `<div class="hs"><div class="hs-k">${k}</div><div class="hs-v">${v}</div></div>`).join('')}</div></div></section>`;
+  }
+  function pageRingkasan(A) {
+    const k = A.cur.kpi;
+    const rows = A.cur.weeks.map((w) => {
+      const label = `<td class="nw">W${w.n} (${w.from}–${w.to})</td>`, t = `<td class="num">${w.target ? rp(w.target) : '—'}</td>`;
+      if (w.from > A.el || w.ls == null) return `<tr>${label}<td colspan="4" class="num empty">${w.from > A.el ? 'belum berjalan' : 'belum tersedia'}</td>${t}<td class="num">—</td></tr>`;
+      const g = w.ls + w.sv + w.sl;
+      return `<tr>${label}${CH.map((c) => `<td class="num">${rp(w[c.k])}</td>`).join('')}<td class="num"><b>${rp(g)}</b></td>${t}<td class="num">${w.target ? pc(g / w.target) : '—'}</td></tr>`;
+    }).join('');
+    return `${insightCard(A)}${hero(A)}
+      <div class="grid g4 rowgap">${kpiCard('GMV', k.gmv, rp)}${kpiCard('Creator bergabung', k.creator)}${kpiCard('Video (SV)', k.sv)}${kpiCard('Sesi live (LS)', k.ls)}</div>
+      <section class="card" id="mingguan"><h2>GMV per minggu</h2><p class="cap">Batang = GMV per channel, garis = target minggu</p>${legend()}
+        <div class="chart"><canvas id="chWeek" aria-label="GMV per minggu"></canvas></div>
+        <div class="tw"><table><thead><tr><th>Minggu</th>${CH.map((c) => `<th class="num">${c.n}</th>`).join('')}<th class="num">Total</th><th class="num">Target</th><th class="num">%</th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="empty">Definisi minggu bulan ini belum tersedia.</td></tr>'}</tbody></table></div></section>`;
+  }
+  function chartWeek(A) {
+    const el = $('#chWeek');
+    if (!el || !window.Chart) return;
+    const ws = A.cur.weeks, shown = (w) => !(w.from > A.el || w.ls == null);
+    u.charts.week = new Chart(el, {
+      type: 'bar',
+      data: { labels: ws.map((w) => `W${w.n} (${w.from}–${w.to})`), datasets: [
+        ...CH.map((c) => ({ label: c.n, data: ws.map((w) => (shown(w) ? w[c.k] : null)), backgroundColor: c.hex, stack: 'g', borderRadius: 4, borderSkipped: false, borderColor: '#fff', borderWidth: { top: 2 } })),
+        { type: 'line', label: 'Target', data: ws.map((w) => w.target), borderColor: '#000', borderWidth: 2, borderDash: [5, 4], pointRadius: 4, pointBackgroundColor: '#000' }] },
+      options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${rpFull(c.raw)}` } } },
+        scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, grid: { color: '#eee' }, ticks: { callback: (v) => rp(v) } } } },
+    });
+  }
+
+  // ---------- Creator ----------
+  const DAILY_NOTE = 'Dihitung dari data transaksi harian pada tanggal yang sama, jadi totalnya bisa sedikit beda dari angka bulanan.';
+  function creatorDaily(A) {
+    const { cur, prev, el } = A, pel = prev ? Math.min(el, prev.days) : 0;
+    const map = (mo, key) => (mo && mo.daily && mo.daily[key]) || {};
+    const g = map(cur, 'creators'), c = map(cur, 'content'), pg = map(prev, 'creators');
+    const add = (rows, to, n) => (rows || []).reduce((acc, [d, ...v]) => (d <= to ? acc.map((x, j) => x + (v[j] || 0)) : acc), Array(n).fill(0));
+    const names = new Map(cur.creators.map((r) => [r[0].toLowerCase(), r[0]]));
+    const keys = new Set([...names.keys(), ...Object.keys(g).filter((k) => g[k].some((r) => r[0] <= el)), ...Object.keys(c).filter((k) => c[k].some((r) => r[0] <= el))]);
+    const rows = [...keys].map((k) => {
+      const now = add(g[k], el, 3), old = prev ? add(pg[k], pel, 3) : [0, 0, 0], [vids, lives] = add(c[k], el, 2);
+      const curT = now[0] + now[1] + now[2], oldT = old[0] + old[1] + old[2];
+      const status = curT > 0 ? (vids + lives ? 'Posting & ada GMV' : now[0] + now[1] === 0 ? 'GMV dari Sharelink' : 'Ada GMV, posting tidak tercatat') : vids + lives ? 'Posting, belum ada GMV' : 'Belum posting';
+      return { k, name: names.get(k) || k, c: now, o: old, cur: curT, old: oldT, vids, lives, status, main: curT > 0 ? CH[now.indexOf(Math.max(...now))] : null };
+    });
+    return { rows, el, pel, has: Object.keys(g).length > 0, g, c, pg, cap: `1–${el} ${BLN[cur.m]}`, pcap: prev ? `1–${pel} ${BLN[prev.m]}` : '' };
+  }
+  const pick = (r) => `<button type="button" class="cpick" data-pick="${b(r.k)}">${b(r.name)}</button>`;
+  const area = (values) => {
+    const max = Math.max(...values, 1), n = Math.max(values.length - 1, 1);
+    const pts = values.map((v, i) => `${(i / n * 100).toFixed(1)},${(38 - v / max * 34).toFixed(1)}`).join(' ');
+    return `<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,40 ${pts} 100,40"/><polyline points="${pts}" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+  };
+  function newBoard(A, R) {
+    const head = (title, sumGmv) => `<div class="nb-head"><div><div class="nb-eye">Creator baru ber-GMV${info('Creator yang punya GMV di periode ini dan Rp0 di tanggal yang sama bulan lalu (bukan berarti baru direkrut). ' + DAILY_NOTE)}</div>
+      <div class="nb-title">${title}</div><p class="cap">${R.cap} vs ${R.pcap || 'bulan lalu'} · ada GMV di periode ini, Rp0 di pembanding</p></div>${sumGmv != null ? `<div class="nb-sum"><div class="nb-big">${rp(sumGmv)}</div><div class="cap">total GMV creator baru</div></div>` : ''}</div>`;
+    if (!A.prev) return `<section class="card nb">${head('Butuh bulan pembanding')}<p class="empty">Bulan ini bulan pertama di dashboard.</p></section>`;
+    if (!R.has) return `<section class="card nb">${head('Data harian belum tersedia')}<p class="empty">Data transaksi harian bulan ini belum ada.</p></section>`;
+    const list = R.rows.filter((r) => r.cur > 0 && r.old === 0).sort((a, c) => c.cur - a.cur), all = sum(list, (r) => r.cur), max = Math.max(list[0]?.cur || 1, 1);
+    const days = (r) => { const v = Array.from({ length: R.el }, (_, i) => { const x = (R.g[r.k] || []).find((y) => y[0] === i + 1); return x ? x[1] + x[2] + x[3] : 0; }); const first = v.findIndex((x) => x > 0); return { v, first: first + 1, n: v.filter((x) => x > 0).length }; };
+    const card = (r, i) => { const d = days(r); return `<article class="nb-card${i === 0 ? ' first' : ''}"><span class="nb-rk" aria-hidden="true">${i + 1}</span><div class="nb-name">${pick(r)}</div>
+      <div class="ts">${d.n ? `mulai ${d.first} ${BLN[A.cur.m]} · ${d.n} hari ber-GMV` : ''}</div><div class="tv">${rp(r.cur)}</div><div class="ts">${pc(all ? r.cur / all : 0, 1)} dari GMV creator baru</div>
+      <div class="nb-area">${area(d.v)}</div><div class="nb-foot">${r.main ? `<span class="nb-tag"><i style="background:${r.main.hex}"></i>${r.main.long}</span>` : '<span></span>'}<button type="button" class="nb-link" data-pick="${b(r.k)}">Lihat harian</button></div></article>`; };
+    const rest = list.slice(3), shown = u.nbAll ? rest : rest.slice(0, 7);
+    return `<section class="card nb">${head(`${num(list.length)} creator mulai menghasilkan GMV`, all)}
+      ${list.length ? `<div class="nb-podium">${list.slice(0, 3).map(card).join('')}</div>
+        ${rest.length ? `<ol class="nb-list">${shown.map((r, i) => `<li><span class="no">${i + 4}</span><span class="nb-nm">${pick(r)}</span><span class="mt">${r.main ? r.main.long : ''}</span><span class="nb-bar"><i style="width:${(r.cur / max * 100).toFixed(1)}%"></i></span><span class="gv">${rp(r.cur)}</span></li>`).join('')}</ol>` : ''}
+        ${rest.length > 7 ? `<button type="button" class="chip nb-more" data-tog="nb">${u.nbAll ? 'Tampilkan 10 teratas' : `Tampilkan semua ${num(list.length)}`}</button>` : ''}` : '<p class="empty">Tidak ada creator baru ber-GMV di periode ini.</p>'}</section>`;
+  }
+  function movers(A, R) {
+    if (!A.prev || !R.has) return '';
+    const both = R.rows.filter((r) => r.old > 0), up = both.filter((r) => r.cur > r.old).sort((a, c) => c.cur - c.old - (a.cur - a.old)), down = both.filter((r) => r.cur < r.old).sort((a, c) => a.cur - a.old - (c.cur - c.old));
+    const n = u.mv10 ? 10 : 5, li = (r, i) => `<li><span class="no">${i + 1}</span><div class="mvn">${pick(r)}<span class="mvsub">dari ${rp(r.old)} jadi ${rp(r.cur)}</span></div><b class="${r.cur >= r.old ? 'up' : 'down'}">${r.cur >= r.old ? '+' : '-'}${rp(Math.abs(r.cur - r.old))}</b></li>`;
+    return `<section class="card"><h2>Creator naik/turun${info('Creator yang punya GMV di periode pembanding. ' + DAILY_NOTE)}</h2><p class="cap">GMV ${R.cap} vs ${R.pcap}.</p>
+      <div class="mvstats"><div><b>${num(up.length)}</b><span>Naik</span></div><div><b>${num(down.length)}</b><span>Turun</span></div><div><b>${num(both.length - up.length - down.length)}</b><span>Tetap</span></div></div>
+      <div class="grid g2"><div><h3>Naik paling banyak</h3><ol class="mvl">${up.slice(0, n).map(li).join('') || '<li class="empty">Tidak ada.</li>'}</ol></div><div><h3>Turun paling banyak</h3><ol class="mvl">${down.slice(0, n).map(li).join('') || '<li class="empty">Tidak ada.</li>'}</ol></div></div>
+      ${Math.max(up.length, down.length) > 5 ? `<button type="button" class="chip mvmore" data-tog="mv">${u.mv10 ? 'Tampilkan 5 teratas' : 'Tampilkan 10 teratas'}</button>` : ''}</section>`;
+  }
+  let TABLE = null;
+  function creatorTable() {
+    const { A, R } = TABLE, q = u.cq.trim().toLowerCase(), cmp = !!A.prev;
+    const key = (r) => (u.cs === 'chg' ? (r.old ? r.cur / r.old - 1 : r.cur > 0 ? Infinity : -Infinity) : u.cs === 'name' ? r.k : r[u.cs]);
+    const rows = R.rows.filter((r) => !q || r.k.includes(q)).sort((a, c) => { const x = key(a), y = key(c); return (x > y ? 1 : x < y ? -1 : c.cur - a.cur) * u.cd; });
+    const shown = rows.slice(0, u.cn);
+    const change = (r) => (!cmp ? '—' : r.old ? `<span class="${r.cur >= r.old ? 'up' : 'down'}">${r.cur >= r.old ? 'naik' : 'turun'} ${pc(Math.abs(r.cur / r.old - 1), 1)}</span>` : r.cur ? '<span class="empty">baru</span>' : '—');
+    const th = (s, label, right) => `<th class="${right ? 'num ' : ''}sortable"><button type="button" data-sort="${s}">${label}${u.cs === s ? (u.cd < 0 ? ' ▾' : ' ▴') : ''}</button></th>`;
+    const detail = (r) => {
+      const find = (src, d) => (src[r.k] || []).find((y) => y[0] === d);
+      const body = Array.from({ length: R.el }, (_, i) => { const d = i + 1, x = find(R.g, d) || [d, 0, 0, 0], c = find(R.c, d) || [d, 0, 0], p = cmp && d <= R.pel ? find(R.pg, d) || [d, 0, 0, 0] : null;
+        return `<tr><td>${d} ${BLN[A.cur.m]}</td><td class="num">${rpFull(x[1])}</td><td class="num">${rpFull(x[2])}</td><td class="num">${rpFull(x[3])}</td><td class="num"><b>${rpFull(x[1] + x[2] + x[3])}</b></td><td class="num">${num(c[1])}</td><td class="num">${num(c[2])}</td>${cmp ? `<td class="num">${p ? rpFull(p[1] + p[2] + p[3]) : '—'}</td>` : ''}</tr>`; }).join('');
+      return `<tr class="cday"><td colspan="${cmp ? 8 : 6}"><div class="tw"><table class="mini"><thead><tr><th>Tanggal</th><th class="num">LS</th><th class="num">SV</th><th class="num">SL</th><th class="num">Total</th><th class="num">Video</th><th class="num">Live</th>${cmp ? '<th class="num">Total pembanding</th>' : ''}</tr></thead><tbody>${body}</tbody></table></div></td></tr>`;
+    };
+    return `<p class="cap">${num(rows.length)} creator${q ? ` cocok dengan "${b(q)}"` : ''} · ${R.cap}${cmp ? ` vs ${R.pcap}` : ''}</p>
+      <div class="tw"><table class="ctab"><thead><tr>${th('name', 'Creator')}<th>Status</th>${th('cur', `Bulan ini <small>${R.cap}</small>`, 1)}${cmp ? th('old', `Bulan lalu <small>${R.pcap}</small>`, 1) + th('chg', 'Perubahan', 1) : ''}${CH.map((c) => `<th class="num"><i class="dot" style="background:${c.hex}"></i> ${c.k.toUpperCase()}</th>`).join('')}</tr></thead><tbody>
+      ${shown.map((r) => `<tr class="${u.cx === r.k ? 'open' : ''}"><td><button type="button" class="cx" data-cx="${b(r.k)}" aria-expanded="${u.cx === r.k}"><span aria-hidden="true">${u.cx === r.k ? '▾' : '▸'}</span> <b>${b(r.name)}</b></button><a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.name)}" target="_blank" rel="noopener noreferrer">Buka TikTok</a></td><td>${r.status}</td>
+        <td class="num"><b>${rpFull(r.cur)}</b></td>${cmp ? `<td class="num">${rpFull(r.old)}</td><td class="num">${change(r)}</td>` : ''}${[0, 1, 2].map((j) => `<td class="num">${rpFull(r.c[j])}</td>`).join('')}</tr>${u.cx === r.k ? detail(r) : ''}`).join('') || '<tr><td colspan="8" class="empty">Tidak ada creator yang cocok.</td></tr>'}</tbody></table></div>
+      ${rows.length > shown.length ? `<button type="button" class="chip" data-more>Tampilkan ${num(Math.min(50, rows.length - shown.length))} lagi (${num(rows.length - shown.length)} tersisa)</button>` : ''}`;
+  }
+  const redrawTable = () => { const el = $('#ctwrap'); if (el) el.innerHTML = creatorTable(); };
+  function pageCreator(A) {
+    const R = creatorDaily(A);
+    TABLE = { A, R };
+    const prevMap = new Map(A.prev ? creatorsOf(A.prev).map((c) => [c.u.toLowerCase(), c]) : []);
+    const top = A.cr.slice(0, 10), max = top[0] ? total(top[0]) : 1;
+    const newCount = R.has ? R.rows.filter((r) => r.cur > 0 && r.old === 0).length : A.newC.length;
+    return `<div class="grid g4 rowgap">${kpiCard('Creator bergabung', A.cur.kpi.creator)}${stat('Creator ber-GMV', num(A.cr.length), `${pc(A.cr.length / (A.cur.creators.length || 1))} dari ${num(A.cur.creators.length)} creator terdaftar`)}
+        ${stat('Creator baru ber-GMV', A.prev ? num(newCount) : '—', A.prev ? (R.has ? `Rp0 di ${R.pcap}` : 'belum ber-GMV bulan lalu') : 'butuh data bulan lalu')}${stat('Rata-rata GMV per creator ber-GMV', rp(A.gmv / (A.cr.length || 1)), A.per)}</div>
+      <section class="card"><h2>Kontribusi GMV per channel</h2><p class="cap">${A.per} · ${num(A.cr.length)} creator menghasilkan GMV</p>
+        <div class="donut"><div class="dbox"><canvas id="chDonut" aria-label="Kontribusi GMV per channel"></canvas><div class="dmid"><span>Total GMV</span><b>${rp(A.gmv)}</b></div></div>
+        <ul class="dleg">${CH.map((c) => `<li><div><span class="dk"><i style="background:${c.hex}"></i>${c.long} (${c.k.toUpperCase()})</span><small>${pc(A.gmv ? A.cur.channels[c.k] / A.gmv : 0, 1)} dari GMV</small></div><b>${rp(A.cur.channels[c.k])}</b></li>`).join('')}</ul></div></section>
+      ${newBoard(A, R)}
+      <section class="card"><h2>Top 10 creator</h2><p class="cap">${A.per} · urut GMV</p>${legend()}<div class="tw"><table><thead><tr><th>#</th><th>Creator</th><th>GMV</th>${CH.map((c) => `<th class="num">${c.n}</th>`).join('')}<th class="num">% GMV</th>${A.prev ? '<th class="num">Bulan lalu</th>' : ''}</tr></thead><tbody>
+        ${top.map((c, i) => { const p = prevMap.get(c.u.toLowerCase()); return `<tr><td>${i + 1}</td><td><b>${b(c.u)}</b>${A.prev && (!p || total(p) === 0) ? ' <span class="tag run">Baru</span>' : ''}</td>
+          <td><div class="inl"><span class="num" style="min-width:84px">${rp(total(c))}</span><div class="tbar" style="display:flex">${CH.map((h) => `<i style="width:${c[h.k] / max * 100}%;background:${h.c}"></i>`).join('')}</div></div></td>
+          ${CH.map((h) => `<td class="num">${rp(c[h.k])}</td>`).join('')}<td class="num">${pc(total(c) / A.gmv, 1)}</td>${A.prev ? `<td class="num">${p ? rp(total(p)) : '—'}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="8" class="empty">Belum ada creator ber-GMV.</td></tr>'}</tbody></table></div></section>
+      ${movers(A, R)}
+      <section class="card" id="ctable"><h2>${num(R.rows.length)} creator${info('Creator terdaftar bulan ini ditambah creator yang punya GMV atau posting di periode ini. ' + DAILY_NOTE)}</h2>
+        <label class="csearch"><span class="sr">Cari creator</span><input id="cq" type="search" placeholder="Cari username…" value="${b(u.cq)}" autocomplete="off"></label><div id="ctwrap">${creatorTable()}</div></section>`;
+  }
+  function chartDonut(A) {
+    const el = $('#chDonut');
+    if (!el || !window.Chart) return;
+    u.charts.donut = new Chart(el, { type: 'doughnut', data: { labels: CH.map((c) => c.long), datasets: [{ data: CH.map((c) => A.cur.channels[c.k]), backgroundColor: CH.map((c) => c.hex), borderColor: '#fff', borderWidth: 2 }] },
+      options: { cutout: '72%', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.label}: ${rpFull(c.raw)} (${pc(c.raw / (A.gmv || 1), 1)})` } } } } });
+  }
+
+  // ---------- Produk ----------
+  function pageProduk(A) {
+    const list = A.cur.products, max = list[0]?.[2] || 1, all = sum(list, (p) => p[2]), before = new Map(A.prev ? A.prev.products.map((p) => [p[0], p]) : []);
+    return `<section class="card"><h2>Produk</h2><p class="cap">${A.per} · ${num(list.length)} produk terjual${A.prev ? ' · perbandingan pakai rata-rata per hari' : ''}</p><div class="tw"><table>
+      <thead><tr><th>#</th><th>Produk</th><th>GMV</th><th class="num">Terjual</th><th class="num">% GMV</th>${A.prev ? `<th class="num">vs ${BLN[A.prev.m]}</th>` : ''}</tr></thead><tbody>
+      ${list.map((p, i) => { const q = before.get(p[0]), d = q && q[2] ? (p[2] / (A.el || 1)) / (q[2] / (A.prev.cutoff || 1)) - 1 : null;
+        return `<tr><td>${i + 1}</td><td class="pname" title="${b(p[1])}">${b(shortName(p[1]))}</td><td><div class="inl"><span class="num" style="min-width:84px">${rp(p[2])}</span>${bar(p[2], max, 'var(--brand)')}</div></td><td class="num">${num(p[3])}</td><td class="num">${pc(p[2] / (all || 1), 1)}</td>
+          ${A.prev ? `<td class="num ${d == null ? '' : d >= 0 ? 'up' : 'down'}">${d == null ? '<span class="tag run">Baru</span>' : signed(d)}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="6" class="empty">Belum ada data produk.</td></tr>'}</tbody></table></div></section>`;
+  }
+
+  // ---------- Konten ----------
+  const videoLink = (v) => (safeUrl(v.url) ? `<a href="${b(v.url)}" target="_blank" rel="noopener noreferrer">${b(v.c)}</a>` : b(v.c));
+  function pageKonten(A) {
+    const k = A.cur.kpi, c = A.cur.channels;
+    return `<div class="grid g4 rowgap">${kpiCard('Video (SV)', k.sv)}${kpiCard('Sesi live (LS)', k.ls)}${stat('GMV per video', rp(k.sv[1] ? c.sv / k.sv[1] : 0), `GMV video ${rp(c.sv)}`)}${stat('GMV per sesi live', rp(k.ls[1] ? c.ls / k.ls[1] : 0), `GMV live ${rp(c.ls)}`)}</div>
+      <section class="card"><h2>Konten per minggu</h2><p class="cap">Jumlah konten creator terdaftar vs target minggu</p><div class="tw"><table><thead><tr><th>Minggu</th><th class="num">Video</th><th class="num">Target video</th><th class="num">Live</th><th class="num">Target live</th></tr></thead><tbody>
+        ${A.cur.weeks.map((w) => `<tr><td class="nw">W${w.n} (${w.from}–${w.to})</td><td class="num">${w.from > A.el ? '—' : num(w.vid)}</td><td class="num">${w.tVid ? num(w.tVid) : '—'}</td><td class="num">${w.from > A.el ? '—' : num(w.live)}</td><td class="num">${w.tLive ? num(w.tLive) : '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Belum ada data.</td></tr>'}</tbody></table></div></section>
+      <div class="grid g2"><section class="card"><h2>Video terlaris</h2><p class="cap">GMV per video, diunggah di bulan ini</p><div class="tw"><table><thead><tr><th>#</th><th>Creator</th><th>Produk</th><th class="num">GMV</th></tr></thead><tbody>
+        ${A.cur.videos.map((v, i) => `<tr><td>${i + 1}</td><td>${videoLink(v)}</td><td title="${b(v.p)}">${b(shortName(v.p))}</td><td class="num">${rp(v.gmv)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Belum ada data.</td></tr>'}</tbody></table></div></section>
+      <section class="card"><h2>Live terlaris</h2><p class="cap">GMV per sesi live</p><div class="tw"><table><thead><tr><th>#</th><th>Creator</th><th>Tanggal</th><th class="num">Durasi</th><th class="num">GMV</th></tr></thead><tbody>
+        ${A.cur.lives.map((l, i) => `<tr><td>${i + 1}</td><td>${b(l.c)}</td><td class="nw">${dm(l.d)}</td><td class="num">${hms(l.dur)}</td><td class="num">${rp(l.gmv)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Belum ada sesi live ber-GMV yang tercatat.</td></tr>'}</tbody></table></div></section></div>`;
+  }
+
+  // ---------- Kampanye ----------
+  const campaignsOf = (mo) => K.campaigns.filter((c) => c.year === mo.year && c.month === mo.m);
+  function campaignStatus(c) {
+    if (!c.from) return ['', 'Periode belum diisi'];
+    const last = K.months[K.months.length - 1], now = last.year * 10000 + last.m * 100 + last.cutoff, base = c.year * 10000 + c.month * 100;
+    return base + c.to <= now ? ['done', 'Selesai'] : base + c.from <= now ? ['run', 'Berjalan'] : ['', 'Akan datang'];
+  }
+  const pre = (t) => b(t).replace(/\n/g, '<br>');
+  function pageKampanye(A) {
+    const list = campaignsOf(A.cur), line = (label, v) => (v ? `<div class="cline"><span>${label}</span><div>${pre(v)}</div></div>` : '');
+    return `<section class="card"><h2>Kampanye ${BULAN[A.cur.m]}</h2><p class="cap">${num(list.length)} kampanye · status per data terakhir</p><div class="grid g2">
+      ${list.map((c) => { const [cls, label] = campaignStatus(c); return `<div class="card camp"><span class="tag ${cls}">${label}</span><h2>${b(c.name)}</h2><p class="cap">${b(c.period || 'periode belum diisi')}${c.product ? ` · ${b(c.product)}` : ''}</p>
+        ${c.detail ? `<p class="rule">${pre(c.detail)}</p>` : ''}${line('Hadiah', c.prize)}${line('Total hadiah', c.prizeTotal && /\d/.test(c.prizeTotal) ? c.prizeTotal.replace(/^(rp\.?\s*)?/i, 'Rp') : c.prizeTotal)}${line('Pengumuman', c.announce)}${line('Peserta', c.participants)}${line('Hasil', c.output)}${line('Pemenang', c.winners)}
+        ${c.mechanism ? `<details class="more"><summary>Lihat mekanisme</summary><p>${pre(c.mechanism)}</p></details>` : ''}${c.hashtag ? `<p class="cap">${b(c.hashtag)}</p>` : ''}</div>`; }).join('') || '<p class="empty">Belum ada kampanye bulan ini.</p>'}</div></section>`;
+  }
+
+  // ---------- Peta Creator ----------
+  const JAWA = ['Banten', 'DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur'];
+  const provRow = (name) => K.map.provinces.find((p) => p.name === name) || { name, creators: 0, sv: 0, ls: 0, gmvSv: 0, gmvLs: 0 };
+  const provValue = (p) => (u.mapMode === 'n' ? p.creators : p.gmvSv + p.gmvLs);
+  const shade = (t) => `rgb(${[226, 241, 228].map((a, i) => Math.round(a + ([16, 62, 34][i] - a) * t)).join(',')})`;
+  function pagePeta() {
+    if (!K.map) return '<section class="card"><h2>Data peta belum tersedia</h2><p class="cap">Coba lagi beberapa saat lagi.</p></section>';
+    const m = K.map, mapped = m.totals.creators - m.unknown, outside = sum(m.provinces.filter((p) => !JAWA.includes(p.name)), (p) => p.creators);
+    const rows = [...m.provinces].sort((a, c) => provValue(c) - provValue(a)), max = Math.max(...rows.map(provValue), 1);
+    const color = (v) => (v > 0 ? shade(Math.log(1 + v) / Math.log(1 + max)) : '#e9e9ec');
+    const label = u.mapMode === 'n' ? 'creator' : 'GMV', fmt = (v) => (u.mapMode === 'n' ? num(v) : rp(v));
+    const paths = GEO ? GEO.provinces.map((g) => { const p = provRow(g.n); return `<path d="${g.d}" fill="${color(provValue(p))}" data-p="${b(g.n)}"><title>${b(g.n)}: ${num(p.creators)} creator · GMV ${rp(p.gmvSv + p.gmvLs)}</title></path>`; }).join('') : '';
+    const labels = GEO ? GEO.provinces.filter((g) => JAWA.includes(g.n)).map((g) => `<text x="${g.c[0]}" y="${g.c[1]}">${fmt(provValue(provRow(g.n)))}</text>`).join('') : '';
+    return `<div class="grid g4 rowgap">${stat('Total creator', num(m.totals.creators), `${num(m.totals.sv)} SV · ${num(m.totals.ls)} LS`)}${stat('Creator terpetakan', num(mapped), `${num(m.unknown)} alamat belum terbaca`)}${stat('Provinsi', num(m.provinces.length), 'dari 38 provinsi')}${stat('Di luar Pulau Jawa', num(outside), `${pc(mapped ? outside / mapped : 0)} creator terpetakan`)}</div>
+      <section class="card"><div class="maphead"><div><h2>Sebaran creator per provinsi</h2><p class="cap">Creator dengan produk sudah diterima. Makin gelap = makin banyak ${label}. Arahkan kursor atau ketuk provinsi untuk angka. Alamat tidak ditampilkan.</p></div>
+        <div class="chips"><button type="button" class="chip ${u.mapMode === 'n' ? 'on' : ''}" data-mm="n">Jumlah creator</button><button type="button" class="chip ${u.mapMode === 'gmv' ? 'on' : ''}" data-mm="gmv">GMV</button></div></div>
+        ${GEO ? `<div class="mapwrap" id="mapwrap"><svg viewBox="${GEO.viewBox.join(' ')}" role="img" aria-label="Peta sebaran creator ${BRAND} per provinsi">${paths}</svg><div class="tip" id="tip" hidden></div></div>
+        <div class="scale"><span>${u.mapMode === 'n' ? '1' : 'Rp1'}</span><i></i><span>${fmt(max)}</span><span class="none"><i></i>belum ada</span></div>
+        <h3>Perbesaran Pulau Jawa</h3><div class="mapwrap jawa"><svg viewBox="${GEO.jawa.join(' ')}" role="img" aria-label="Perbesaran peta Pulau Jawa">${paths}${labels}</svg></div>
+        <p class="note">Batas provinsi: <a href="https://github.com/denyherianto/indonesia-geojson-topojson-maps-with-38-provinces" target="_blank" rel="noopener noreferrer">Indonesia GeoJSON &amp; TopoJSON Maps (38 Provinces)</a>, CC BY 4.0, disederhanakan.</p>` : '<p class="empty">Peta gagal dimuat. Tabel di bawah tetap lengkap.</p>'}</section>
+      <section class="card"><h2>Per provinsi</h2><p class="cap">Urut ${label}</p><div class="tw"><table><thead><tr><th>#</th><th>Provinsi</th><th class="num">Creator</th><th class="num">Creator SV</th><th class="num">Creator LS</th><th class="num">GMV</th></tr></thead><tbody>
+        ${rows.map((p, i) => `<tr><td>${i + 1}</td><td>${b(p.name)}</td><td class="num">${num(p.creators)}</td><td class="num">${num(p.sv)}</td><td class="num">${num(p.ls)}</td><td class="num">${rp(p.gmvSv + p.gmvLs)}</td></tr>`).join('')}</tbody></table></div></section>`;
+  }
+  function bindMap() {
+    const wrap = $('#mapwrap'), tip = $('#tip');
+    if (!wrap) return;
+    const show = (e) => {
+      const path = e.target.closest('path');
+      if (!path) { tip.hidden = true; return; }
+      const p = provRow(path.dataset.p), box = wrap.getBoundingClientRect();
+      tip.innerHTML = `<b>${b(p.name)}</b><br>${num(p.creators)} creator<br>GMV ${rp(p.gmvSv + p.gmvLs)}`;
+      tip.style.left = Math.max(80, Math.min(box.width - 80, e.clientX - box.left)) + 'px';
+      tip.style.top = e.clientY - box.top + 'px';
+      tip.hidden = false;
+    };
+    wrap.addEventListener('pointermove', show);
+    wrap.addEventListener('click', show);
+    wrap.addEventListener('pointerleave', () => { tip.hidden = true; });
+  }
+
+  // ---------- Report bulanan (cetak / simpan PDF) ----------
+  function reportHTML(A) {
+    const { cur, el, gmv } = A, k = cur.kpi, per = A.full ? `${BULAN[cur.m]} ${cur.year}` : `1–${el} ${BULAN[cur.m]} ${cur.year}`;
+    const table = (head, rows) => `<div class="tw"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}">Belum ada data.</td></tr>`}</tbody></table></div>`;
+    const kpis = [['Kreator diakuisisi', k.creator, num], ['Konten Short Video (SV)', k.sv, num], ['Konten Live Streaming (LS)', k.ls, num], ['GMV', k.gmv, rpFull]];
+    const camps = campaignsOf(cur);
+    return `<article class="rep"><header class="rhead"><img src="logo-npure.png" alt="${BRAND}"><div class="weibox"><img src="logo-wei.png" alt="Warna Emas Indonesia"></div></header>
+      <h1>Laporan Performa Bulanan ${BRAND} x WEI</h1>
+      <table class="meta"><tbody>${[['Brand', BRAND], ['Program', 'Community Performance (TikTok Shop Affiliate)'], ['Periode laporan', `${BULAN[cur.m]} ${cur.year}`], ['Data sampai', `${el} ${BULAN[cur.m]} ${cur.year}${A.full ? '' : ' (bulan berjalan)'}`], ['Disusun oleh', 'PT Warna Emas Indonesia (WEI)']].map(([a, c]) => `<tr><th>${a}</th><td>${c}</td></tr>`).join('')}</tbody></table>
+      <h2>1. Ringkasan</h2><ul>${insights(A).slice(0, 6).map((x) => `<li>${x.h}</li>`).join('')}</ul>
+      <h2>2. KPI Utama</h2>${table(['Metrik', 'Target', 'Capaian', '% Capaian'], kpis.map(([n, [t, a], f]) => [n, t ? f(t) : '—', a == null ? '—' : f(a), t && a != null ? pc(a / t, 1) : '—']))}
+      <h2>3. Performa GMV (${per})</h2><h3>GMV per minggu</h3>${table(['Minggu', 'Tanggal', ...CH.map((c) => c.n), 'Total', 'Target', '%'], cur.weeks.map((w) => { const on = !(w.from > el || w.ls == null), g = on ? w.ls + w.sv + w.sl : 0; return [`W${w.n}`, `${w.from}–${w.to}`, ...CH.map((c) => (on ? rp(w[c.k]) : '—')), on ? rp(g) : '—', w.target ? rp(w.target) : '—', on && w.target ? pc(g / w.target) : '—']; }))}
+      <h3>GMV per channel</h3>${table(['Channel', 'GMV', 'Kontribusi'], CH.map((c) => [c.long, rpFull(cur.channels[c.k]), pc(gmv ? cur.channels[c.k] / gmv : 0, 1)]))}
+      <h2>4. Konten Terbaik</h2><h3>Short Video</h3>${table(['No', 'Kreator', 'Produk', 'GMV', 'Tanggal', 'Link'], cur.videos.slice(0, 5).map((v, i) => [i + 1, b(v.c), b(shortName(v.p)), rpFull(v.gmv), dmy(v.d), safeUrl(v.url) ? `<a href="${b(v.url)}">Lihat video</a>` : '—']))}
+      <h3>Live Streaming</h3>${table(['No', 'Kreator', 'GMV', 'Tanggal', 'Durasi'], cur.lives.map((l, i) => [i + 1, b(l.c), rpFull(l.gmv), dmy(l.d), hms(l.dur)]))}
+      <h2>5. Top Produk</h2>${table(['No', 'Produk', 'GMV', 'Terjual'], cur.products.slice(0, 10).map((p, i) => [i + 1, b(shortName(p[1])), rpFull(p[2]), num(p[3])]))}
+      <h2>6. Top Kreator</h2>${table(['No', 'Kreator', 'GMV LS', 'GMV SV', 'GMV SL', 'Total'], A.cr.slice(0, 10).map((c, i) => [i + 1, b(c.u), rp(c.ls), rp(c.sv), rp(c.sl), rp(total(c))]))}
+      <h2>7. Kampanye</h2>${table(['Kampanye', 'Periode', 'Peserta', 'Hasil', 'Pemenang'], camps.map((c) => [b(c.name), b(c.period || '—'), b(c.participants || '—'), pre(c.output || '—'), pre(c.winners || '—')]))}
+      <p class="foot">Dibuat otomatis dari dashboard pada ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.</p></article>`;
+  }
+  const monthChips = () => `<div class="chips" role="group" aria-label="Bulan">${K.months.map((m, i) => `<button type="button" class="chip ${i === u.mi ? 'on' : ''}" data-mi="${i}" aria-pressed="${i === u.mi}">${BULAN[m.m]}</button>`).join('')}</div>`;
+
+  // ---------- render ----------
+  function render() {
+    for (const c of Object.values(u.charts)) c.destroy();
+    u.charts = {};
+    const rpt = u.page === 'report';
+    document.body.classList.toggle('full', rpt);
+    document.body.classList.toggle('rpt', rpt);
+    $('#nav').innerHTML = PAGES.map(([k, n]) => `<a href="#/${k}" class="${u.page === k ? 'on' : ''}" ${u.page === k ? 'aria-current="page"' : ''}>${n}</a>`).join('');
+    const main = $('#main'), print = $('#print');
+    if (!K.months.length) { main.innerHTML = '<section class="card"><h2>Data sedang disiapkan</h2><p class="cap">Coba muat ulang beberapa saat lagi.</p></section>'; return; }
+    const A = analyze(u.mi);
+    if (rpt) {
+      main.innerHTML = `<div class="reptop"><button class="back" type="button" data-back>← Kembali</button><b>Laporan bulanan</b>${monthChips()}<span class="cap">Pilih "Simpan sebagai PDF" di jendela cetak.</span><button class="btn" type="button" data-print>Simpan sebagai PDF</button></div>`;
+      print.innerHTML = reportHTML(A);
+      document.title = `Laporan bulanan · Affiliate ${BRAND}`;
+      return;
+    }
+    const title = PAGES.find((p) => p[0] === u.page)[1];
+    const top = `<div class="top"><div><h1><img class="brandlogo" src="logo-npure.png" alt="">${title}</h1><div class="when">${u.page === 'peta' ? 'Data kumulatif creator' : `${A.per} ${A.cur.year} · data sampai ${A.el} ${A.M}`}</div></div>
+      <div class="topr">${u.page === 'peta' ? '' : monthChips()}<a class="btn ghost" href="#/report">Unduh report ${BLN[A.cur.m]} (PDF)</a></div></div>`;
+    const warn = A.cur.broken && u.page !== 'peta' ? '<section class="card"><h2>Rincian per minggu belum tersedia</h2><p class="cap">Angka mingguan bulan ini sedang disiapkan.</p></section>' : '';
+    const body = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, kampanye: pageKampanye, peta: pagePeta }[u.page](A);
+    main.innerHTML = top + warn + body;
+    print.innerHTML = reportHTML(A);
+    document.title = `${title} · Affiliate ${BRAND}`;
+    if (u.page === 'ringkasan') chartWeek(A);
+    if (u.page === 'creator') chartDonut(A);
+    if (u.page === 'peta') bindMap();
+  }
+  function route() {
+    const p = location.hash.replace(/^#\/?/, '');
+    if (u.page !== 'report') u.back = u.page;
+    u.page = p === 'report' || PAGES.some((x) => x[0] === p) ? p : 'ringkasan';
+    render();
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-mi],[data-mm],[data-print],[data-goto],[data-back],[data-pick],[data-sort],[data-more],[data-cx],[data-tog]');
+    if (!t || !K) return;
+    const d = t.dataset;
+    if (d.mi != null) { u.mi = +d.mi; u.cx = null; u.cn = 25; return render(); }
+    if (d.mm) { u.mapMode = d.mm; return render(); }
+    if (t.hasAttribute('data-print')) return window.print();
+    if (d.goto) return document.getElementById(d.goto)?.scrollIntoView({ behavior: 'smooth' });
+    if (t.hasAttribute('data-back')) { location.hash = '#/' + u.back; return; }
+    if (d.pick != null) { u.cq = d.pick; u.cx = d.pick; u.cn = 25; render(); return $('#ctable')?.scrollIntoView({ behavior: 'smooth' }); }
+    if (d.tog) { if (d.tog === 'nb') u.nbAll = !u.nbAll; else u.mv10 = !u.mv10; return render(); }
+    if (d.sort) { u.cd = u.cs === d.sort ? -u.cd : d.sort === 'name' ? 1 : -1; u.cs = d.sort; }
+    if (t.hasAttribute('data-more')) u.cn += 50;
+    if (d.cx) u.cx = u.cx === d.cx ? null : d.cx;
+    redrawTable();
+  });
+  document.addEventListener('input', (e) => { if (e.target.id === 'cq') { u.cq = e.target.value; u.cn = 25; redrawTable(); } });
+
+  // ---------- login & sesi ----------
+  const api = (method, body) => fetch('/api/login', { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  // sesi berakhir / akses dicabut: muat ulang supaya angka tidak tertinggal di layar, lalu tampil login
+  const expire = () => { $('#main').innerHTML = ''; $('#print').innerHTML = ''; location.reload(); };
+  function watchSession() {
+    let renewed = Date.now(), active = Date.now();
+    const onActivity = (e) => {
+      if (!e.isTrusted) return;
+      active = Date.now();
+      if (active - renewed < 60e3) return;
+      renewed = active;
+      api('PUT').then((r) => { if (r.status === 401) expire(); }).catch(() => { renewed = 0; });
+    };
+    for (const t of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(t, onActivity, { capture: true, passive: true });
+    const check = () => api('GET').then((r) => r.json()).then((s) => { if (!s.email) expire(); }).catch(() => {});
+    setInterval(check, 60e3);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  }
+  async function showLogin(cfg) {
+    $('.shell').hidden = true;
+    $('#login').hidden = false;
+    const msg = $('#lmsg');
+    if (!cfg.clientId) { msg.textContent = 'Login belum diatur. Hubungi tim Warna Emas Indonesia.'; return; }
+    await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = rej; document.head.appendChild(s); })
+      .catch(() => { msg.textContent = 'Tombol login Google tidak termuat. Cek koneksi lalu muat ulang.'; });
+    if (!window.google?.accounts) return;
+    google.accounts.id.initialize({ client_id: cfg.clientId, ux_mode: 'popup', callback: async ({ credential }) => {
+      msg.textContent = 'Memeriksa akses…';
+      try {
+        const r = await api('POST', { credential });
+        if (r.ok) return location.reload();
+        const d = await r.json().catch(() => ({}));
+        msg.textContent = r.status === 403 ? `${d.error || 'Akun ini belum punya akses.'} Hubungi tim Warna Emas Indonesia.` : d.error || 'Login gagal. Coba lagi.';
+      } catch (e) { msg.textContent = 'Tidak bisa menghubungi server. Coba lagi.'; }
+    } });
+    google.accounts.id.renderButton($('#gbtn'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'id' });
+  }
+  async function start() {
+    const me = await (await api('GET')).json();
+    if (!me.email) return showLogin(me);
+    $('#login').hidden = true;
+    $('.shell').hidden = false;
+    $('#who').innerHTML = `<b>${b(me.name || '')}</b><br>${b(me.email)}`;
+    $('#main').innerHTML = '<section class="card"><h2>Memuat data…</h2><p class="cap">Biasanya selesai dalam beberapa detik.</p></section>';
+    watchSession();
+    const [r, geo] = await Promise.all([fetch('/api/data', { credentials: 'same-origin' }), fetch('/peta-indonesia.json').then((x) => (x.ok ? x.json() : null)).catch(() => null)]);
+    if (r.status === 401) return expire();
+    const body = await r.json();
+    if (!r.ok) { $('#main').innerHTML = `<section class="card"><h2>Dashboard gagal dimuat</h2><p class="cap">${b(body.error || 'Coba muat ulang halaman.')}</p></section>`; return; }
+    K = body; GEO = geo; u.mi = Math.max(0, K.months.length - 1);
+    window.addEventListener('hashchange', route);
+    route();
+  }
+  $('#logout').addEventListener('click', async () => { await api('DELETE').catch(() => {}); location.hash = ''; expire(); });
+  start().catch(() => { $('.shell').hidden = false; $('#main').innerHTML = '<section class="card"><h2>Dashboard gagal dimuat</h2><p class="cap">Periksa koneksi lalu muat ulang halaman.</p></section>'; });
+})();

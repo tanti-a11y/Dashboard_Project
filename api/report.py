@@ -111,6 +111,8 @@ def clean(obj):
 
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
+        if os.environ.get('EXTERNAL_BRAND', '').strip():  # analisis AI hanya di dashboard internal
+            return self._send(404, {'error': 'Tidak tersedia.'})
         if not _auth.authorized(self.headers.get('Cookie')):
             return self._send(401, {'error': 'Sesi berakhir atau akses sudah dicabut, silakan masuk lagi.'})
         key = os.environ.get('GEMINI_API_KEY', '').strip()
