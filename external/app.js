@@ -3,6 +3,7 @@
 'use strict';
 (() => {
   const BRAND = 'NPURE';
+  const CUSSONS = BRAND === 'PZ Cussons';  // revisi tampilan khusus external Cussons (nama brand diganti saat build)
   const BULAN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const CH = [
@@ -233,11 +234,11 @@
       const find = (src, d) => (src[r.k] || []).find((y) => y[0] === d);
       const body = Array.from({ length: R.el }, (_, i) => { const d = i + 1, x = find(R.g, d) || [d, 0, 0, 0], c = find(R.c, d) || [d, 0, 0], p = cmp && d <= R.pel ? find(R.pg, d) || [d, 0, 0, 0] : null;
         return `<tr><td>${d} ${BLN[A.cur.m]}</td><td class="num">${rpFull(x[1])}</td><td class="num">${rpFull(x[2])}</td><td class="num">${rpFull(x[3])}</td><td class="num"><b>${rpFull(x[1] + x[2] + x[3])}</b></td><td class="num">${num(c[1])}</td><td class="num">${num(c[2])}</td>${cmp ? `<td class="num">${p ? rpFull(p[1] + p[2] + p[3]) : '—'}</td>` : ''}</tr>`; }).join('');
-      return `<tr class="cday"><td colspan="${cmp ? 8 : 6}"><div class="tw"><table class="mini"><thead><tr><th>Tanggal</th><th class="num">LS</th><th class="num">SV</th><th class="num">SL</th><th class="num">Total</th><th class="num">Video</th><th class="num">Live</th>${cmp ? '<th class="num">Total pembanding</th>' : ''}</tr></thead><tbody>${body}</tbody></table></div></td></tr>`;
+      return `<tr class="cday"><td colspan="${(cmp ? 8 : 6) - (CUSSONS ? 1 : 0)}"><div class="tw"><table class="mini"><thead><tr><th>Tanggal</th><th class="num">LS</th><th class="num">SV</th><th class="num">SL</th><th class="num">Total</th><th class="num">Video</th><th class="num">Live</th>${cmp ? '<th class="num">Total pembanding</th>' : ''}</tr></thead><tbody>${body}</tbody></table></div></td></tr>`;
     };
     return `<p class="cap">${num(rows.length)} creator${q ? ` cocok dengan "${b(q)}"` : ''} · ${R.cap}${cmp ? ` vs ${R.pcap}` : ''}</p>
-      <div class="tw"><table class="ctab"><thead><tr>${th('name', 'Creator')}<th>Status</th>${th('cur', `Bulan ini <small>${R.cap}</small>`, 1)}${cmp ? th('old', `Bulan lalu <small>${R.pcap}</small>`, 1) + th('chg', 'Perubahan', 1) : ''}${CH.map((c) => `<th class="num"><i class="dot" style="background:${c.hex}"></i> ${c.k.toUpperCase()}</th>`).join('')}</tr></thead><tbody>
-      ${shown.map((r) => `<tr class="${u.cx === r.k ? 'open' : ''}"><td><button type="button" class="cx" data-cx="${b(r.k)}" aria-expanded="${u.cx === r.k}"><span aria-hidden="true">${u.cx === r.k ? '▾' : '▸'}</span> <b>${b(r.name)}</b></button><a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.name)}" target="_blank" rel="noopener noreferrer">Buka TikTok</a></td><td>${r.status}</td>
+      <div class="tw"><table class="ctab"><thead><tr>${th('name', 'Creator')}${CUSSONS ? '' : '<th>Status</th>'}${th('cur', `Bulan ini <small>${R.cap}</small>`, 1)}${cmp ? th('old', `Bulan lalu <small>${R.pcap}</small>`, 1) + th('chg', 'Perubahan', 1) : ''}${CH.map((c) => `<th class="num"><i class="dot" style="background:${c.hex}"></i> ${c.k.toUpperCase()}</th>`).join('')}</tr></thead><tbody>
+      ${shown.map((r) => `<tr class="${u.cx === r.k ? 'open' : ''}"><td><button type="button" class="cx" data-cx="${b(r.k)}" aria-expanded="${u.cx === r.k}"><span aria-hidden="true">${u.cx === r.k ? '▾' : '▸'}</span> <b>${b(r.name)}</b></button><a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.name)}" target="_blank" rel="noopener noreferrer">Buka TikTok</a></td>${CUSSONS ? '' : `<td>${r.status}</td>`}
         <td class="num"><b>${rpFull(r.cur)}</b></td>${cmp ? `<td class="num">${rpFull(r.old)}</td><td class="num">${change(r)}</td>` : ''}${[0, 1, 2].map((j) => `<td class="num">${rpFull(r.c[j])}</td>`).join('')}</tr>${u.cx === r.k ? detail(r) : ''}`).join('') || '<tr><td colspan="8" class="empty">Tidak ada creator yang cocok.</td></tr>'}</tbody></table></div>
       ${rows.length > shown.length ? `<button type="button" class="chip" data-more>Tampilkan ${num(Math.min(50, rows.length - shown.length))} lagi (${num(rows.length - shown.length)} tersisa)</button>` : ''}`;
   }
@@ -370,7 +371,7 @@
       <h2>7. Kampanye</h2>${table(['Kampanye', 'Periode', 'Peserta', 'Hasil', 'Pemenang'], camps.map((c) => [b(c.name), b(c.period || '—'), b(c.participants || '—'), pre(c.output || '—'), pre(c.winners || '—')]))}
       <p class="foot">Dibuat otomatis dari dashboard pada ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.</p></article>`;
   }
-  const monthChips = () => `<div class="chips" role="group" aria-label="Bulan">${K.months.map((m, i) => `<button type="button" class="chip ${i === u.mi ? 'on' : ''}" data-mi="${i}" aria-pressed="${i === u.mi}">${BULAN[m.m]}</button>`).join('')}</div>`;
+  const monthChips = () => `<div class="chips${CUSSONS ? ' mchips' : ''}" role="group" aria-label="Bulan">${K.months.map((m, i) => `<button type="button" class="chip ${i === u.mi ? 'on' : ''}" data-mi="${i}" aria-pressed="${i === u.mi}" aria-label="${BULAN[m.m]}">${CUSSONS ? BLN[m.m] : BULAN[m.m]}</button>`).join('')}</div>`;
 
   // ---------- render ----------
   function render() {
@@ -390,7 +391,7 @@
       return;
     }
     const title = PAGES.find((p) => p[0] === u.page)[1];
-    const top = `<div class="top"><div><h1><img class="brandlogo" src="logo-npure.png" alt="">${title}</h1><div class="when">${u.page === 'peta' ? 'Data kumulatif creator' : `${A.per} ${A.cur.year} · data sampai ${A.el} ${A.M}`}</div></div>
+    const top = `<div class="top"><div><h1>${CUSSONS ? '' : '<img class="brandlogo" src="logo-npure.png" alt="">'}${title}</h1><div class="when">${u.page === 'peta' ? 'Data kumulatif creator' : `${A.per} ${A.cur.year} · data sampai ${A.el} ${A.M}`}</div></div>
       <div class="topr">${u.page === 'peta' ? '' : monthChips()}<a class="btn ghost" href="#/report">Unduh report ${BLN[A.cur.m]} (PDF)</a></div></div>`;
     const warn = A.cur.broken && u.page !== 'peta' ? '<section class="card"><h2>Rincian per minggu belum tersedia</h2><p class="cap">Angka mingguan bulan ini sedang disiapkan.</p></section>' : '';
     const body = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, kampanye: pageKampanye, peta: pagePeta }[u.page](A);
