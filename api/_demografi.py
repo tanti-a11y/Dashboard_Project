@@ -206,3 +206,46 @@ def build(titles, batch, cfg, num, col_letter, quote):
         'duplicates': duplicates,
         'warnings': warnings,
     }
+
+
+ADDR_TAB = 'ALAMAT CREATOR'  # Cussons: Username, Provinsi, Kota saja (tanpa nama, HP, alamat rumah)
+
+
+def build_roster(months, titles, batch, quote):
+    """Peta Cussons: SEMUA creator di tab Creator Performance (username unik), provinsi dari tab ALAMAT CREATOR.
+    GMV & konten = angka dashboard (bukan kolom konten tab Creator Performance). None = tab alamat belum ada."""
+    tab = next((t for t in titles if t.strip() == ADDR_TAB), None)
+    if not tab:
+        return None
+    rows = batch([f'{quote(tab)}!A1:B'])[0]
+    if [norm_head(v) for v in (rows[0] if rows else [])][:2] != ['username', 'provinsi']:
+        return {'error': f'Header tab {ADDR_TAB} tidak sesuai (kolom A Username, B Provinsi).'}
+    prov, listed = {}, set()
+    for r in rows[1:]:
+        u = str(r[0]).strip().lower().lstrip('@').strip() if r else ''
+        if u and u not in listed:
+            listed.add(u)
+            prov[u] = match_field(r[1]) if len(r) > 1 else None
+    blank = lambda: {'creators': 0, 'sv': 0, 'ls': 0, 'video': 0, 'live': 0, 'gmvSv': 0, 'gmvLs': 0, 'gmvSl': 0}  # noqa: E731
+    people = {}
+    for mo in months:
+        for c in mo['creators']:
+            x = people.setdefault(str(c[0]).strip().lower().lstrip('@').strip(), [0] * 5)  # video, live, ls, sv, sl
+            x[0] += sum(c[5] or [])
+            x[1] += sum(c[6] or [])
+            for slots in (c[3] or [], c[4] or []):
+                for j in range(3):
+                    x[2 + j] += sum(slots[j::3])
+    per, unknown, totals, empty = {}, blank(), blank(), 0
+    for u, (vid, live, ls, sv, sl) in people.items():
+        p = prov.get(u)
+        empty += u not in listed
+        for box in (per.setdefault(p, blank()) if p else unknown, totals):
+            for k, v in (('creators', 1), ('sv', 1 if vid else 0), ('ls', 1 if live else 0), ('video', vid), ('live', live),
+                         ('gmvSv', sv), ('gmvLs', ls), ('gmvSl', sl)):
+                box[k] += v
+    rounded = lambda box: {k: round(v) for k, v in box.items()}  # noqa: E731
+    return {'mode': 'roster', 'provinces': sorted(({'name': n, **rounded(b)} for n, b in per.items()),
+                                                  key=lambda p: (-p['creators'], p['name'])),
+            'unknown': {**rounded(unknown), 'emptyAddress': empty, 'rows': {}}, 'totals': rounded(totals),
+            'sources': {'alamat': tab}, 'skipped': {}, 'duplicates': 0, 'warnings': []}

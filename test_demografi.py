@@ -38,6 +38,17 @@ assert d.province_of('Jl. Sumatera Utara no 3, Bandung') is None
 assert d.province_of('Jl. Sumatera no 3, Kota Bandung, JAWA BARAT, ID') == 'Jawa Barat'
 assert d.province_of('') is None
 
+# peta Cussons: roster Creator Performance + tab ALAMAT CREATOR
+_m = [{'creators': [['Ani', 0, 0, [1, 2, 3] + [0] * 12, 0, [1, 0, 0, 0, 0], 0, 0], ['budi', 0, 0, 0, 0, 0, 0, 0]]},
+      {'creators': [['ani', 0, 0, 0, [10, 20, 30] + [0] * 12, 0, [0, 2, 0, 0, 0], 0]]}]
+_b = lambda rows: lambda r: [rows]  # noqa: E731
+_q = lambda t: t  # noqa: E731
+_r = d.build_roster(_m, [d.ADDR_TAB], _b([['Username', 'Provinsi'], ['@ANI', 'Jawabarat'], ['lain', 'Bali']]), _q)
+assert _r['totals'] == {'creators': 2, 'sv': 1, 'ls': 1, 'video': 1, 'live': 2, 'gmvSv': 22, 'gmvLs': 11, 'gmvSl': 33}, _r
+assert [p['name'] for p in _r['provinces']] == ['Jawa Barat'] and _r['unknown']['creators'] == 1 == _r['unknown']['emptyAddress']
+assert 'ani' not in json.dumps(_r).lower().replace('mania', '') and d.build_roster(_m, [], None, _q) is None
+assert 'error' in d.build_roster(_m, [d.ADDR_TAB], _b([['X']]), _q)
+
 # setiap nama baku ada di peta, dan sebaliknya
 peta = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'peta-indonesia.json'), encoding='utf-8'))
 assert {p['n'] for p in peta['provinces']} == set(d.PROVINCES), {p['n'] for p in peta['provinces']} ^ set(d.PROVINCES)

@@ -801,6 +801,15 @@ def build(titles, batch, brand='cussons', aff=None):
         out['videoSource'] = 'kolom GMV di tab VIDEO BANK'
         if any(c['cat'] is not None for _, c in gab_cols.values()):
             out['categorySource'] = 'Gabungan TAP&SC (kolom KATEGORI)'
+        try:
+            demo = _demografi.build_roster(out_months, titles, batch, quote)
+        except Exception:  # noqa: BLE001 -- demografi gagal tidak boleh menjatuhkan dashboard; isi sheet tidak ikut ke log
+            ref = uuid.uuid4().hex[:8]
+            print(f'[demografi] error ref={ref}', file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            demo = {'error': f'Data demografi gagal dibaca (kode {ref}).'}
+        if demo:
+            out['demografi'] = demo
     return out
 
 

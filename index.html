@@ -3072,11 +3072,12 @@
   // ---------- Demografi creator per provinsi (user 26 Nov 2026) ----------
   // Sumber: daftar creator kumulatif di sheet (api/_demografi.py); payload hanya angka agregat per provinsi.
   // Peta: peta-indonesia.json (38 provinsi, CC BY 4.0), dimuat sekali saat halaman ini pertama dibuka.
+  const demoGmv = (p) => p.gmvSv + p.gmvLs + (p.gmvSl || 0);  // gmvSl (share link) hanya ada di Cussons
   const DEMO_UKUR = {
     '': ['Semua creator', (p) => p.creators, (v) => `${int(v)} creator`],
     sv: ['Creator SV', (p) => p.sv, (v) => `${int(v)} creator SV`],
     ls: ['Creator LS', (p) => p.ls, (v) => `${int(v)} creator LS`],
-    gmv: ['GMV', (p) => p.gmvSv + p.gmvLs, (v) => rp(v)],
+    gmv: ['GMV', (p) => demoGmv(p), (v) => rp(v)],
   };
   const DEMO_ZERO = { creators: 0, sv: 0, ls: 0, video: 0, live: 0, gmvSv: 0, gmvLs: 0 };
   const JAWA_LABEL = { Banten: 'Banten', 'DKI Jakarta': 'Jakarta', 'Jawa Barat': 'Jawa Barat', 'Jawa Tengah': 'Jawa Tengah', 'DI Yogyakarta': 'Yogyakarta', 'Jawa Timur': 'Jawa Timur' };
@@ -3093,7 +3094,7 @@
     const p = demoRow(name), all = S.data.demografi.totals.creators;
     return `<b>${esc(name)}</b> <span>${int(p.creators)} creator (${pct(all ? p.creators / all : null)})</span>
       <span>SV: ${int(p.sv)} creator · ${int(p.video)} video · ${rp(p.gmvSv)}</span>
-      <span>LS: ${int(p.ls)} creator · ${int(p.live)} sesi · ${rp(p.gmvLs)}</span>`;
+      <span>LS: ${int(p.ls)} creator · ${int(p.live)} sesi · ${rp(p.gmvLs)}</span>${p.gmvSl ? `<span>SL: ${rp(p.gmvSl)}</span>` : ''}`;
   }
   // sorot provinsi di kedua peta + isi kotak rincian; name kosong = kembali ke provinsi yang dipilih
   function demoShow(name) {
@@ -3173,7 +3174,7 @@
     c.fillStyle = accent; c.fillRect(0, 0, W, 112);
     text(trText(`Sebaran Creator ${B().name}`), 40, 55, 38, { bold: true, color: '#ffffff' });
     const when = new Date(S.data.generatedAt).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-    text(`${trText(label)} ${trText('per provinsi')} · ${trText('Status Produk Delivered')} · ${trText(`Data per ${when}`)}`, 40, 90, 20, { color: '#ffffff' });
+    text(`${trText(label)} ${trText('per provinsi')} · ${trText(d.mode === 'roster' ? 'Semua creator di Creator Performance' : 'Status Produk Delivered')} · ${trText(`Data per ${when}`)}`, 40, 90, 20, { color: '#ffffff' });
 
     const top = d.provinces[0];
     const tiles = [
@@ -3265,7 +3266,7 @@
     S.charts = {};
     const page = $('#page'), d = S.data.demografi, metric = DEMO_UKUR[state.sp.get('ukur')] ? state.sp.get('ukur') : '';
     document.title = `Demografi · Affiliate ${B().name}`;
-    $('#tophead').innerHTML = `<h1 class="ptitle">Demografi Creator</h1><p class="psub">${d && d.sources ? 'Hanya Status Produk Delivered · Data kumulatif, tidak mengikuti filter bulan' : esc(B().name)}</p>`;
+    $('#tophead').innerHTML = `<h1 class="ptitle">Demografi Creator</h1><p class="psub">${d && d.mode === 'roster' ? 'Semua creator di Creator Performance · Data kumulatif, tidak mengikuti filter bulan' : d && d.sources ? 'Hanya Status Produk Delivered · Data kumulatif, tidak mengikuti filter bulan' : esc(B().name)}</p>`;
     if (!d || d.error || !d.totals.creators) {
       $('#filters').innerHTML = '';
       page.innerHTML = `${d && d.warnings ? warningBanner(d) : ''}<div class="state" ${d && d.error ? 'role="alert"' : ''}><h2>${d && d.error ? 'Data demografi gagal dibaca' : 'Data demografi belum tersedia'}</h2>
@@ -3284,18 +3285,19 @@
     const tile = (label, big, sub = '') => `<div class="stat static"><span>${label}</span><b>${big}</b>${sub ? `<span class="muted">${sub}</span>` : ''}</div>`;
     const notes = [...d.warnings];
     if (u.creators) {
+      if (d.mode === 'roster') notes.push(`${int(u.creators)} dari ${int(t.creators)} creator belum punya provinsi (${int(u.emptyAddress)} belum ada di tab ALAMAT CREATOR) dan tidak tampil di peta. GMV mereka ${rpFull(demoGmv(u))}.`);
       const where = Object.entries(u.rows).map(([k, list]) => `tab ${d.sources[k]} baris ${list.join(', ')}`).join('; ');
-      notes.push(`${int(u.creators)} creator provinsinya tidak dikenali (${int(u.emptyAddress)} di antaranya alamat kosong) dan tidak tampil di peta. Contoh yang perlu dicek: ${where}.`);
+      if (d.mode !== 'roster') notes.push(`${int(u.creators)} creator provinsinya tidak dikenali (${int(u.emptyAddress)} di antaranya alamat kosong) dan tidak tampil di peta. Contoh yang perlu dicek: ${where}.`);
     }
     const cells = (p) => `<td class="n">${int(p.sv)}</td><td class="n">${int(p.ls)}</td><td class="n">${int(p.video)}</td><td class="n">${int(p.live)}</td>
-      <td class="n nw">${rpFull(p.gmvSv)}</td><td class="n nw">${rpFull(p.gmvLs)}</td><td class="n nw">${rpFull(p.gmvSv + p.gmvLs)}</td>`;
+      <td class="n nw">${rpFull(p.gmvSv)}</td><td class="n nw">${rpFull(p.gmvLs)}</td><td class="n nw">${rpFull(demoGmv(p))}</td>`;
     const empty = S.geo && !S.geo.error ? S.geo.provinces.map((p) => p.n).filter((n) => !d.provinces.some((p) => p.name === n)).sort() : [];
     page.innerHTML = `${warningBanner({ warnings: notes })}
-      <div class="stats">${tile('Total creator', int(t.creators), d.duplicates ? `SV + LS digabung, termasuk ${int(d.duplicates)} baris username dobel` : 'username unik, SV + LS')}${tile('Creator SV', int(t.sv), `${int(t.video)} video`)}${tile('Creator LS', int(t.ls), `${int(t.live)} sesi live`)}
+      <div class="stats">${tile('Total creator', int(t.creators), d.duplicates ? `SV + LS digabung, termasuk ${int(d.duplicates)} baris username dobel` : d.mode === 'roster' ? 'username unik Creator Performance' : 'username unik, SV + LS')}${tile('Creator SV', int(t.sv), `${int(t.video)} video`)}${tile('Creator LS', int(t.ls), `${int(t.live)} sesi live`)}
         ${tile('Provinsi terjangkau', `${d.provinces.length} / 38`)}${top ? tile('Provinsi terbanyak', esc(top.name), `${int(top.creators)} creator (${pct(share(top.creators))})`) : ''}</div>
       <section class="q"><h2>Peta sebaran creator</h2>
-        <p class="cap">Provinsi diambil dari alamat creator di tab ${Object.values(d.sources).map(esc).join(' dan ')}. Creator yang ada di kedua daftar dihitung sekali. Nama, nomor HP dan alamat tidak dikirim ke dashboard.</p>
-        <p class="cap">Hanya baris dengan Status Produk <b>Delivered</b> yang dihitung.${Object.entries(d.skipped || {}).map(([k, n]) => ` Tab ${esc(d.sources[k])}: ${int(n)} baris berstatus lain tidak dihitung.`).join('')}</p>
+        <p class="cap">Provinsi diambil dari alamat creator di tab ${Object.values(d.sources).map(esc).join(' dan ')}. ${d.mode === 'roster' ? 'Creator = username unik di semua tab Creator Performance. GMV total termasuk share link. % creator dihitung dari semua creator, termasuk yang belum punya provinsi.' : 'Creator yang ada di kedua daftar dihitung sekali.'} Nama, nomor HP dan alamat tidak dikirim ke dashboard.</p>
+        ${d.mode === 'roster' ? '' : `<p class="cap">Hanya baris dengan Status Produk <b>Delivered</b> yang dihitung.${Object.entries(d.skipped || {}).map(([k, n]) => ` Tab ${esc(d.sources[k])}: ${int(n)} baris berstatus lain tidak dihitung.`).join('')}</p>`}
         ${S.geo && !S.geo.error ? '<div class="peta-dl"><button type="button" class="chip" data-demo-dl>Unduh gambar (PNG HD)</button><span id="peta-dl-note" class="cap" role="status"></span></div>' : ''}
         ${demoMap(metric)}</section>
       <section class="q"><h2>Peringkat provinsi</h2><p class="cap">Diurutkan menurut ${esc(DEMO_UKUR[metric][0])}. Klik nama provinsi untuk menyorotnya di peta.</p>
@@ -4443,7 +4445,7 @@
   // terjemahan halaman Demografi
   Object.assign(EN, {
     'Demografi': 'Demographics', 'Demografi Creator': 'Creator Demographics', 'Data kumulatif, tidak mengikuti filter bulan': 'Cumulative data, not affected by the month filter',
-    'Hanya Status Produk Delivered': 'Delivered product status only',
+    'Hanya Status Produk Delivered': 'Delivered product status only', 'Semua creator di Creator Performance': 'All creators in Creator Performance', 'username unik Creator Performance': 'unique usernames in Creator Performance',
     'Warna peta': 'Map colour', 'Semua creator': 'All creators', 'Total creator': 'Total creators', 'username unik, SV + LS': 'unique usernames, SV + LS',
     'Provinsi terjangkau': 'Provinces reached', 'Provinsi terbanyak': 'Top province', 'Peta sebaran creator': 'Creator distribution map',
     'Perbesaran Pulau Jawa': 'Java close-up', 'Peringkat provinsi': 'Province ranking', 'Provinsi': 'Province', '% creator': '% of creators',
