@@ -107,6 +107,23 @@ payload = json.dumps(res)
 for secret in ('RAHASIA', 'PERINGATAN', 'warnings', 'sheet', 'forms.gle', 'docs.google', 'Database Creator'):
     assert secret not in payload, f'ikut ke payload external: {secret}'
 
+# Cussons: header kampanye beda, peta roster + share link, tanpa kebocoran
+CC = [['', 'PLANNING'], ['Brand', 'Category Activity ', 'Tier/Group', 'Mechanism', 'Detail', 'Hashtag', 'Month', 'Periode', 'Tanggal Pengumuman',
+      'Hadiah', 'Value', 'Estimate # of SV Submission', 'Link Recap of Creator & Video ', 'Affiliates Submission', '# Of Content SV',
+      'TOTAL GMV / Total Video', 'Top Product Sold', 'Link PID'], ['(nama brand)', '(contoh)', '(tier)'], ['JULI'],
+      ['Cussons', 'Competition', 'All Product', 'isi', 'min', '#A', 'Juli', '1-31 Juli', '', 'Juara 1', 'Rp1', 'RAHASIA', LINKS[1], '3 Creator', '61 SV', 'RAHASIA', 'RAHASIA', LINKS[0]]]
+cp = x.parse_campaigns(CC, 2026, x.BRAND_CFG['cussons']['cols'])
+assert len(cp) == 1 and (cp[0]['month'], cp[0]['from'], cp[0]['to'], cp[0]['participants']) == (7, 1, 31, '3 Creator'), cp
+assert 'RAHASIA' not in json.dumps(cp)
+ci = {**internal, 'brand': 'cussons', 'categorySource': 'RAHASIA', 'sheetEditedAt': 'RAHASIA', 'catEdit': ['RAHASIA'], 'demografi': {
+    **internal['demografi'], 'mode': 'roster', 'sources': {'alamat': 'RAHASIA'}}}
+ci['months'] = [{**m, 'commission': 987654321} for m in months]
+cr = x.build('cussons', ci, ['STRATEGY & ACTIVATION PLAN', 'LIVE STREAMING'], lambda r: [CC] if 'STRATEGY' in r[0] else batch(r), d.content_columns, d.num)
+assert cr['missing'] == [] and cr['map']['roster'] and len(cr['campaigns']) == 1 and cr['months'][-1]['lives']
+for secret in ('RAHASIA', 'PERINGATAN', 'warnings', 'sheet', 'docs.google', 'commission', '987654321', 'catEdit'):
+    assert secret not in json.dumps(cr), f'ikut ke payload external cussons: {secret}'
+assert d.EXTERNAL_BRANDS == {'npure', 'cussons'}
+
 # mode external: hanya brand itu; env tak dikenal tidak jatuh menjadi dashboard internal
 os.environ['EXTERNAL_BRAND'] = 'npure'
 assert d.external_brand() == 'npure'
@@ -130,6 +147,10 @@ h.path, h.headers, sent[:] = '/api/data', {}, []
 h.do_GET()
 assert sent[0][0] == 401, sent
 del os.environ['EXTERNAL_BRAND']
+for path, want in (('/api/data', 200), ('/api/data?brand=cussons', 200), ('/api/data?brand=npure', 400)):
+    h.path, sent[:] = path, []
+    h._external('cussons')
+    assert sent[0][0] == want, (path, sent)
 
 if len(sys.argv) > 1:
     with open(sys.argv[1], 'w', encoding='utf-8') as f:

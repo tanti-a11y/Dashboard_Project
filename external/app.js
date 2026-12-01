@@ -310,26 +310,28 @@
 
   // ---------- Peta Creator ----------
   const JAWA = ['Banten', 'DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur'];
+  const MAP_LO = [226, 241, 228], MAP_HI = [16, 62, 34];
+  const provGmv = (p) => p.gmvSv + p.gmvLs + (p.gmvSl || 0);
   const provRow = (name) => K.map.provinces.find((p) => p.name === name) || { name, creators: 0, sv: 0, ls: 0, gmvSv: 0, gmvLs: 0 };
-  const provValue = (p) => (u.mapMode === 'n' ? p.creators : p.gmvSv + p.gmvLs);
-  const shade = (t) => `rgb(${[226, 241, 228].map((a, i) => Math.round(a + ([16, 62, 34][i] - a) * t)).join(',')})`;
+  const provValue = (p) => (u.mapMode === 'n' ? p.creators : provGmv(p));
+  const shade = (t) => `rgb(${MAP_LO.map((a, i) => Math.round(a + (MAP_HI[i] - a) * t)).join(',')})`;
   function pagePeta() {
     if (!K.map) return '<section class="card"><h2>Data peta belum tersedia</h2><p class="cap">Coba lagi beberapa saat lagi.</p></section>';
     const m = K.map, mapped = m.totals.creators - m.unknown, outside = sum(m.provinces.filter((p) => !JAWA.includes(p.name)), (p) => p.creators);
     const rows = [...m.provinces].sort((a, c) => provValue(c) - provValue(a)), max = Math.max(...rows.map(provValue), 1);
     const color = (v) => (v > 0 ? shade(Math.log(1 + v) / Math.log(1 + max)) : '#e9e9ec');
     const label = u.mapMode === 'n' ? 'creator' : 'GMV', fmt = (v) => (u.mapMode === 'n' ? num(v) : rp(v));
-    const paths = GEO ? GEO.provinces.map((g) => { const p = provRow(g.n); return `<path d="${g.d}" fill="${color(provValue(p))}" data-p="${b(g.n)}"><title>${b(g.n)}: ${num(p.creators)} creator · GMV ${rp(p.gmvSv + p.gmvLs)}</title></path>`; }).join('') : '';
+    const paths = GEO ? GEO.provinces.map((g) => { const p = provRow(g.n); return `<path d="${g.d}" fill="${color(provValue(p))}" data-p="${b(g.n)}"><title>${b(g.n)}: ${num(p.creators)} creator · GMV ${rp(provGmv(p))}</title></path>`; }).join('') : '';
     const labels = GEO ? GEO.provinces.filter((g) => JAWA.includes(g.n)).map((g) => `<text x="${g.c[0]}" y="${g.c[1]}">${fmt(provValue(provRow(g.n)))}</text>`).join('') : '';
-    return `<div class="grid g4 rowgap">${stat('Total creator', num(m.totals.creators), `${num(m.totals.sv)} SV · ${num(m.totals.ls)} LS`)}${stat('Creator terpetakan', num(mapped), `${num(m.unknown)} alamat belum terbaca`)}${stat('Provinsi', num(m.provinces.length), 'dari 38 provinsi')}${stat('Di luar Pulau Jawa', num(outside), `${pc(mapped ? outside / mapped : 0)} creator terpetakan`)}</div>
-      <section class="card"><div class="maphead"><div><h2>Sebaran creator per provinsi</h2><p class="cap">Creator dengan produk sudah diterima. Makin gelap = makin banyak ${label}. Arahkan kursor atau ketuk provinsi untuk angka. Alamat tidak ditampilkan.</p></div>
+    return `<div class="grid g4 rowgap">${stat('Total creator', num(m.totals.creators), `${num(m.totals.sv)} SV · ${num(m.totals.ls)} LS`)}${stat('Creator terpetakan', num(mapped), `${num(m.unknown)} ${m.roster ? 'provinsi belum tercatat' : 'alamat belum terbaca'}`)}${stat('Provinsi', num(m.provinces.length), 'dari 38 provinsi')}${stat('Di luar Pulau Jawa', num(outside), `${pc(mapped ? outside / mapped : 0)} creator terpetakan`)}</div>
+      <section class="card"><div class="maphead"><div><h2>Sebaran creator per provinsi</h2><p class="cap">${m.roster ? 'Semua creator yang bergabung, data kumulatif.' : 'Creator dengan produk sudah diterima.'} Makin gelap = makin banyak ${label}. Arahkan kursor atau ketuk provinsi untuk angka. Alamat tidak ditampilkan.</p></div>
         <div class="chips"><button type="button" class="chip ${u.mapMode === 'n' ? 'on' : ''}" data-mm="n">Jumlah creator</button><button type="button" class="chip ${u.mapMode === 'gmv' ? 'on' : ''}" data-mm="gmv">GMV</button></div></div>
         ${GEO ? `<div class="mapwrap" id="mapwrap"><svg viewBox="${GEO.viewBox.join(' ')}" role="img" aria-label="Peta sebaran creator ${BRAND} per provinsi">${paths}</svg><div class="tip" id="tip" hidden></div></div>
         <div class="scale"><span>${u.mapMode === 'n' ? '1' : 'Rp1'}</span><i></i><span>${fmt(max)}</span><span class="none"><i></i>belum ada</span></div>
         <h3>Perbesaran Pulau Jawa</h3><div class="mapwrap jawa"><svg viewBox="${GEO.jawa.join(' ')}" role="img" aria-label="Perbesaran peta Pulau Jawa">${paths}${labels}</svg></div>
         <p class="note">Batas provinsi: <a href="https://github.com/denyherianto/indonesia-geojson-topojson-maps-with-38-provinces" target="_blank" rel="noopener noreferrer">Indonesia GeoJSON &amp; TopoJSON Maps (38 Provinces)</a>, CC BY 4.0, disederhanakan.</p>` : '<p class="empty">Peta gagal dimuat. Tabel di bawah tetap lengkap.</p>'}</section>
       <section class="card"><h2>Per provinsi</h2><p class="cap">Urut ${label}</p><div class="tw"><table><thead><tr><th>#</th><th>Provinsi</th><th class="num">Creator</th><th class="num">Creator SV</th><th class="num">Creator LS</th><th class="num">GMV</th></tr></thead><tbody>
-        ${rows.map((p, i) => `<tr><td>${i + 1}</td><td>${b(p.name)}</td><td class="num">${num(p.creators)}</td><td class="num">${num(p.sv)}</td><td class="num">${num(p.ls)}</td><td class="num">${rp(p.gmvSv + p.gmvLs)}</td></tr>`).join('')}</tbody></table></div></section>`;
+        ${rows.map((p, i) => `<tr><td>${i + 1}</td><td>${b(p.name)}</td><td class="num">${num(p.creators)}</td><td class="num">${num(p.sv)}</td><td class="num">${num(p.ls)}</td><td class="num">${rp(provGmv(p))}</td></tr>`).join('')}</tbody></table></div></section>`;
   }
   function bindMap() {
     const wrap = $('#mapwrap'), tip = $('#tip');
@@ -338,7 +340,7 @@
       const path = e.target.closest('path');
       if (!path) { tip.hidden = true; return; }
       const p = provRow(path.dataset.p), box = wrap.getBoundingClientRect();
-      tip.innerHTML = `<b>${b(p.name)}</b><br>${num(p.creators)} creator<br>GMV ${rp(p.gmvSv + p.gmvLs)}`;
+      tip.innerHTML = `<b>${b(p.name)}</b><br>${num(p.creators)} creator<br>GMV ${rp(provGmv(p))}`;
       tip.style.left = Math.max(80, Math.min(box.width - 80, e.clientX - box.left)) + 'px';
       tip.style.top = e.clientY - box.top + 'px';
       tip.hidden = false;

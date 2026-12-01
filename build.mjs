@@ -10,11 +10,19 @@ mkdirSync('public', { recursive: true });
 // halaman & logo brand lain tidak ikut. Tanpa env = dashboard internal seperti biasa.
 const EXT = (process.env.EXTERNAL_BRAND || '').trim().toLowerCase();
 if (EXT) {
-  if (EXT !== 'npure') throw new Error(`EXTERNAL_BRAND tidak dikenal: ${EXT}`);
-  const js = (await minifyJs(readFileSync('external/app.js', 'utf8'), { compress: true, mangle: true })).code;
+  // sumber external ditulis untuk NPURE; brand lain = teks, logo dan warna diganti saat build (tiap pengganti WAJIB ketemu)
+  const THEMES = { npure: { logo: 'logo-npure.png', swap: {} }, cussons: { logo: 'logo-cussons.webp', swap: {
+    'logo-npure.png': 'logo-cussons.webp', NPURE: 'PZ Cussons', '#1e5631': '#b3151c', '#10261a': '#3d0709', '#e2f1e4': '#fbe3e4',
+    '#103e22': '#7a0b10', '#f3f8f4': '#fdf4f4', '[226, 241, 228]': '[251, 227, 228]', '[16, 62, 34]': '[122, 11, 16]' } } };
+  const theme = Object.hasOwn(THEMES, EXT) ? THEMES[EXT] : null, used = new Set();
+  const brandize = (s) => Object.entries(theme.swap).reduce((t, [a, b]) => { if (t.includes(a)) used.add(a); return t.replaceAll(a, b); }, s);
+  if (!theme) throw new Error(`EXTERNAL_BRAND tidak dikenal: ${EXT}`);
+  const js = (await minifyJs(brandize(readFileSync('external/app.js', 'utf8')), { compress: true, mangle: true })).code;
   writeFileSync('public/app.js', js);
-  for (const f of ['index.html', 'privacy.html']) writeFileSync(`public/${f}`, await minifyHtml(readFileSync(`external/${f}`, 'utf8'), { removeComments: true, minifyCSS: true }));
-  for (const f of ['favicon.png', 'logo-wei.png', `logo-${EXT}.png`, 'peta-indonesia.json']) copyFileSync(f, `public/${f}`);
+  for (const f of ['index.html', 'privacy.html']) writeFileSync(`public/${f}`, await minifyHtml(brandize(readFileSync(`external/${f}`, 'utf8')), { removeComments: true, minifyCSS: true }));
+  for (const f of ['favicon.png', 'logo-wei.png', theme.logo, 'peta-indonesia.json']) copyFileSync(f, `public/${f}`);
+  const lost = Object.keys(theme.swap).filter((k) => !used.has(k));
+  if (lost.length) throw new Error(`teks brand tidak ditemukan di external/: ${lost.join(', ')}`);
   console.log('public/ (external):', readdirSync('public').join(', '));
   process.exit(0);
 }

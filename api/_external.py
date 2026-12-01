@@ -20,6 +20,14 @@ CAMPAIGN_COLS = {
     'prizeTotal': 'totalvaluehadiah', 'participants': '#ofaffiliateparticipants',
     'output': '#ofcontent/gmv/lsgenerated', 'winners': 'winner&recapsv/gmv',
 }
+# per brand: tab kampanye, tab live, dan header kolom (Cussons: tab STRATEGY & ACTIVATION PLAN)
+BRAND_CFG = {
+    'npure': {'campaign': CAMPAIGN_TAB, 'live': LIVE_TAB, 'cols': CAMPAIGN_COLS},
+    'cussons': {'campaign': 'STRATEGY & ACTIVATION PLAN', 'live': 'LIVE STREAMING', 'cols': {
+        'name': 'categoryactivity', 'product': 'tier/group', 'mechanism': 'mechanism', 'detail': 'detail', 'hashtag': 'hashtag',
+        'period': 'periode', 'announce': 'tanggalpengumuman', 'prize': 'hadiah', 'prizeTotal': 'value',
+        'participants': 'affiliatessubmission', 'output': '#ofcontentsv', 'winners': 'linkrecapofcreator&video'}},
+}
 MONTHS = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'mei': 5, 'may': 5, 'jun': 6, 'jul': 7, 'agu': 8, 'aug': 8, 'sep': 9,
           'okt': 10, 'oct': 10, 'nov': 11, 'des': 12, 'dec': 12}
 URL_RX = re.compile(r'(?:https?://|www\.|forms\.gle/|docs\.google\.com/|bit\.ly/)\S+', re.I)
@@ -49,22 +57,22 @@ def parse_period(text, year):
     return (mm, a, b) if 1 <= a <= b <= calendar.monthrange(year, mm)[1] else None
 
 
-def parse_campaigns(rows, year):
+def parse_campaigns(rows, year, cols=CAMPAIGN_COLS):
     """tab "Strategy and Plan Activity": baris judul bulan (hanya kolom A) lalu baris kampanye."""
     norm = lambda v: re.sub(r'\s+', '', str(v)).lower()  # noqa: E731
     h = next((i for i, r in enumerate(rows) if 'categoryactivity' in [norm(v) for v in r]), None)
     if h is None:
         return []
     head = [norm(v) for v in rows[h]]
-    idx = {k: head.index(n) if n in head else None for k, n in CAMPAIGN_COLS.items()}
+    idx = {k: head.index(n) if n in head else None for k, n in cols.items()}
     out, month = [], None
     for r in rows[h + 1:]:
         filled = [str(v).strip() for v in r if str(v).strip()]
         if not filled:
             continue
         first = str(cell(r, idx['name'])).strip()
-        if len(filled) == 1 and MONTHS.get(first[:3].lower()):
-            month = MONTHS[first[:3].lower()]
+        if len(filled) == 1 and MONTHS.get(filled[0][:3].lower()):  # judul bulan: di kolom mana pun (Cussons: kolom A)
+            month = MONTHS[filled[0][:3].lower()]
             continue
         c = {k: clean(cell(r, i)) for k, i in idx.items()}
         if not c['name'] or month is None:
@@ -87,9 +95,9 @@ def duration_minutes(v):
     return round(int(m.group(1)) * 60 + int(m.group(2)) + int(m.group(3) or 0) / 60) if m else None
 
 
-def read_lives(titles, batch, content_columns, num):
+def read_lives(titles, batch, content_columns, num, live_tab=LIVE_TAB):
     """sesi live ber-GMV -> [(tahun, bulan, hari, username, menit | None, gmv)]; tab tidak dikenali -> []"""
-    tab = next((t for t in titles if t.strip() == LIVE_TAB), None)
+    tab = next((t for t in titles if t.strip() == live_tab), None)
     if not tab:
         return []
     q = "'" + tab.replace("'", "''") + "'"
@@ -178,27 +186,28 @@ def demografi_out(d):
     if not d or d.get('error') or not d.get('totals'):
         return None
     return {'provinces': d['provinces'], 'totals': d['totals'], 'unknown': d['unknown']['creators'],
-            'duplicates': d.get('duplicates', 0)}
+            'duplicates': d.get('duplicates', 0), 'roster': d.get('mode') == 'roster'}
 
 
 def build(brand, data, titles, batch, content_columns, num):
     """data = hasil build_npure (dashboard internal). Bagian tambahan (kampanye, sesi live) gagal -> bagian itu kosong."""
+    cfg = BRAND_CFG[brand]
     generated = datetime.datetime.fromisoformat(data['generatedAt']).astimezone(
         datetime.timezone(datetime.timedelta(hours=7))).date()
     year = int(data['months'][-1]['key'][:4]) if data['months'] else generated.year
     campaigns, lives, missing = [], [], []
     try:
-        tab = next((t for t in titles if t.strip() == CAMPAIGN_TAB), None)
+        tab = next((t for t in titles if t.strip() == cfg['campaign']), None)
         if tab:
             quoted = "'" + tab.replace("'", "''") + "'"
-            campaigns = parse_campaigns(batch([f'{quoted}!A1:Z500'])[0], year)
+            campaigns = parse_campaigns(batch([f'{quoted}!A1:Z500'])[0], year, cfg['cols'])
         else:
             missing.append('campaigns')
     except Exception as e:  # noqa: BLE001 -- isi sheet tidak ikut ke log
         print(f'[external] kampanye gagal: {type(e).__name__}')
         missing.append('campaigns')
     try:
-        lives = read_lives(titles, batch, content_columns, num)
+        lives = read_lives(titles, batch, content_columns, num, cfg['live'])
     except Exception as e:  # noqa: BLE001
         print(f'[external] sesi live gagal: {type(e).__name__}')
         missing.append('lives')

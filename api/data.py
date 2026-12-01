@@ -1458,7 +1458,7 @@ def get_data(brand='cussons', force=False):
 
 
 # dashboard external: project Vercel terpisah dengan env EXTERNAL_BRAND; hanya brand itu, payload daftar putih
-EXTERNAL_BRANDS = {'npure'}
+EXTERNAL_BRANDS = {'npure', 'cussons'}
 
 
 def external_brand():
