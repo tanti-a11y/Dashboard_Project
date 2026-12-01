@@ -16,7 +16,9 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly'
+# --write: token TULIS untuk edit kategori (api/category.py), disimpan di env terpisah dari token baca
+WRITE = '--write' in sys.argv[2:]
+SCOPE = 'https://www.googleapis.com/auth/spreadsheets' + ('' if WRITE else '.readonly')
 
 cfg = json.load(open(sys.argv[1], encoding='utf-8'))
 cfg = cfg.get('installed') or cfg.get('web')
@@ -60,6 +62,9 @@ tok = json.load(urllib.request.urlopen(cfg['token_uri'], body))
 if 'refresh_token' not in tok:
     sys.exit('Google tidak mengirim refresh token: ' + json.dumps(tok))
 print('Isi Environment Variables di Vercel:\n')
+if WRITE:
+    print('GOOGLE_WRITE_REFRESH_TOKEN =', tok['refresh_token'])
+    sys.exit()
 print('GOOGLE_OAUTH_CLIENT_ID     =', cfg['client_id'])
 print('GOOGLE_OAUTH_CLIENT_SECRET =', cfg['client_secret'])
 print('GOOGLE_OAUTH_REFRESH_TOKEN =', tok['refresh_token'])

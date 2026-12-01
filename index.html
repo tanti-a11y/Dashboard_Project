@@ -2652,6 +2652,33 @@
   // pesan kosong karena filter: sebut kategori aktif (bisa saja tidak ada di periode ini) + tombol hapus filter kategori
   const noMatch = (sp) => (sp.get('kat') ? `Tidak ada produk kategori "${esc(sp.get('kat'))}" yang cocok di periode ini. <button type="button" class="chip" data-set="kat" data-val="">Hapus filter kategori</button>`
     : 'Tidak ada produk yang cocok dengan filter ini.');
+  // sel Kategori: dropdown hanya kalau server mengizinkan akun ini mengedit (S.data.catEdit); server tetap mengecek ulang
+  const NO_CAT = 'Tanpa kategori';
+  function catCell(r) {
+    const list = S.data.catEdit;
+    if (!list) return `<td>${esc(r.cat)}</td>`;
+    const all = [NO_CAT, ...list, ...(r.cat === NO_CAT || list.includes(r.cat) ? [] : [r.cat])];
+    return `<td><select class="no-tr" data-catpid="${esc(r.id)}" aria-label="Kategori ${esc(r.name)}">${all.map((c) =>
+      `<option${c === r.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><br><span class="muted" style="font-size:12px" role="status"></span></td>`;
+  }
+  async function saveCat(sel) {
+    const pid = sel.dataset.catpid, data = S.data, epoch = S.epoch, hits = data.months.flatMap((m) => m._pAll.filter((p) => p[0] === pid));
+    const st = sel.parentElement.querySelector('[role=status]'), old = hits[0][2], val = sel.value, raw = (c) => (c === NO_CAT ? '' : c);
+    sel.disabled = true; st.textContent = 'Menyimpan…';
+    let err = '';
+    try {
+      const r = await fetch('/api/category', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pid, name: hits[0][1], old: raw(old), category: raw(val) }) });
+      if (!r.ok) err = ((await r.json().catch(() => ({}))).error) || `Gagal disimpan (HTTP ${r.status}).`;
+    } catch (e) { err = 'Koneksi terputus. Cek sheet atau klik Perbarui data.'; }
+    if (S.epoch !== epoch) return;
+    if (err) { sel.disabled = false; sel.value = old; st.textContent = err; return; }
+    for (const p of hits) p[2] = val;  // semua bulan ikut; grafik digambar ulang dari data yang sama
+    rcache.key = '';
+    if (S.data === data && document.body.contains(sel)) render();
+  }
+  document.addEventListener('change', (e) => { if (e.target.matches('select[data-catpid]')) saveCat(e.target); });
+
   function pageProdukWeek(mo, i, w, sp) {
     const kat = sp.get('kat') || '', q = (sp.get('q') || '').toLowerCase().trim(), met = sp.get('metrik') === 'qty' ? 4 : 3;
     const fmtM = met === 4 ? int : rpFull, unit = met === 4 ? 'terjual' : 'GMV';
@@ -2693,7 +2720,7 @@
         ${rows.length ? `<div class="tablewrap"><table><caption class="sr">Perubahan ${unit} per produk ${esc(lc)} dibanding ${esc(lp)}</caption><thead><tr>${head}${noCat() ? '' : '<th>Kategori</th>'}</tr></thead><tbody>
         ${rows.slice((hal - 1) * PER_PAGE, hal * PER_PAGE).map((r) => `<tr><td>${esc(r.name)}<br><span class="muted" style="font-size:12px">${esc(r.id)}</span></td>
           <td class="n nw">${fmtM(r.cur)}</td><td class="n nw">${fmtM(r.old)}</td><td class="n nw">${r.diff >= 0 ? '+' : ''}${fmtM(r.diff)}</td>
-          <td class="n nw">${label(r)}</td>${noCat() ? '' : `<td>${esc(r.cat)}</td>`}</tr>`).join('')}</tbody></table></div>
+          <td class="n nw">${label(r)}</td>${noCat() ? '' : catCell(r)}</tr>`).join('')}</tbody></table></div>
         ${pages > 1 ? `<div class="pager"><button type="button" data-page="${hal - 1}" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button>
           <span>Halaman ${hal} dari ${pages} (${int(rows.length)} produk)</span>
           <button type="button" data-page="${hal + 1}" ${hal >= pages ? 'disabled' : ''}>Berikutnya</button></div>` : ''}
@@ -2759,7 +2786,7 @@
         ${rows.length ? `<div class="tablewrap"><table><caption class="sr">Perubahan ${unit} per produk ${esc(tag)} dibanding ${esc(ptag)}</caption><thead><tr>${head}${noCat() ? '' : '<th>Kategori</th>'}</tr></thead><tbody>
         ${rows.slice((hal - 1) * PER_PAGE, hal * PER_PAGE).map((r) => `<tr><td>${esc(r.name)}<br><span class="muted" style="font-size:12px">${esc(r.id)}</span></td>
           <td class="n nw">${fmtM(r.cur)}</td><td class="n nw">${fmtM(r.old)}</td><td class="n nw">${r.diff >= 0 ? '+' : ''}${fmtM(r.diff)}</td>
-          <td class="n nw">${label(r)}</td>${noCat() ? '' : `<td>${esc(r.cat)}</td>`}</tr>`).join('')}</tbody></table></div>
+          <td class="n nw">${label(r)}</td>${noCat() ? '' : catCell(r)}</tr>`).join('')}</tbody></table></div>
         ${pages > 1 ? `<div class="pager"><button type="button" data-page="${hal - 1}" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button>
           <span>Halaman ${hal} dari ${pages} (${int(rows.length)} produk)</span>
           <button type="button" data-page="${hal + 1}" ${hal >= pages ? 'disabled' : ''}>Berikutnya</button></div>` : ''}
@@ -2774,7 +2801,7 @@
         <div><h2>Top 10 produk</h2><p class="cap">${unit === 'GMV' ? 'GMV' : 'Jumlah terjual'} per produk di ${esc(tag)}. Nama lengkap dan angka muncul saat batang disentuh atau diarahkan kursor.</p>${metChips}
           <div class="chartbox tall"><canvas id="ch-top" role="img" aria-label="Sepuluh produk teratas"></canvas></div></div>
         ${noCat() ? `<div><h2>GMV per kategori</h2><p class="muted">Kategori produk tidak tersedia dari sumber ${esc(B().name)}.</p></div>`
-          : `<div><h2>GMV per kategori</h2><p class="cap">Kategori dari tab ${esc(noVidCat() ? mo.productSource : 'VIDEO BANK')}${noVidCat() ? ' (kolom PRO)' : ''}.</p>
+          : `<div><h2>GMV per kategori</h2><p class="cap">Kategori dari tab ${esc(noVidCat() ? mo.productSource : S.data.categorySource || 'VIDEO BANK')}${noVidCat() ? ' (kolom PRO)' : ''}.</p>
           <div class="chartbox tall"><canvas id="ch-cat" role="img" aria-label="GMV per kategori produk"></canvas></div></div>`}
       </div></section>` : `<div class="state"><p>${curRows.length ? 'Belum ada produk dengan angka di ukuran ini.' : noMatch(sp)}</p></div>`}
       <section class="q"><h2>Perubahan dibanding ${old ? esc(ptag) : 'pembanding'}</h2>${cmpHTML}</section>`;
@@ -2826,7 +2853,7 @@
         ${rows.slice((hal - 1) * PER_PAGE, hal * PER_PAGE).map((r) => `<tr><td>${esc(r.name)}<br><span class="muted" style="font-size:12px">${esc(r.id)}</span></td>
           <td class="n">${rpFull(r.cur)}</td><td class="n">${rpFull(r.old)}</td><td class="n">${r.diff >= 0 ? '+' : ''}${rpFull(r.diff)}</td>
           <td class="n">${r.pct == null ? 'Baru' : `<span class="delta">${r.diff >= 0 ? ICON.up + ' naik' : ICON.down + ' turun'} ${pct(Math.abs(r.pct))}</span>`}</td>
-          ${noCat() ? '' : `<td>${esc(r.cat)}</td>`}</tr>`).join('')}</tbody></table></div>
+          ${noCat() ? '' : catCell(r)}</tr>`).join('')}</tbody></table></div>
         ${pages > 1 ? `<div class="pager"><button type="button" data-page="${hal - 1}" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button>
           <span>Halaman ${hal} dari ${pages} (${int(rows.length)} produk)</span>
           <button type="button" data-page="${hal + 1}" ${hal >= pages ? 'disabled' : ''}>Berikutnya</button></div>` : ''}
@@ -2846,7 +2873,7 @@
         <div><h2>Top 10 produk</h2><p class="cap">GMV per produk. Nama lengkap dan jumlah terjual muncul saat batang disentuh atau diarahkan kursor; semua produk ada di tabel di bawah.</p>
           <div class="chartbox tall"><canvas id="ch-top" role="img" aria-label="Sepuluh produk dengan GMV terbesar"></canvas></div></div>
         ${noCat() ? `<div><h2>GMV per kategori</h2><p class="muted">Kategori produk tidak tersedia dari sumber ${esc(B().name)}.</p></div>`
-          : `<div><h2>GMV per kategori</h2><p class="cap">Kategori dari tab ${esc(noVidCat() ? mo.productSource : 'VIDEO BANK')}${noVidCat() ? ' (kolom PRO)' : ''}.</p>
+          : `<div><h2>GMV per kategori</h2><p class="cap">Kategori dari tab ${esc(noVidCat() ? mo.productSource : S.data.categorySource || 'VIDEO BANK')}${noVidCat() ? ' (kolom PRO)' : ''}.</p>
           <div class="chartbox tall"><canvas id="ch-cat" role="img" aria-label="GMV per kategori produk"></canvas></div></div>`}
       </div></section>` : `<div class="state"><p>${noMatch(sp)}</p></div>`}
       <section class="q"><h2>Perubahan dibanding ${prev ? esc(prev.label) : 'bulan lalu'}</h2>${momHTML}${mo.productWeekly === undefined ? '' : `
@@ -4141,7 +4168,7 @@
     'Gross Merchandise Value, total nilai transaksi dalam Rupiah': 'Gross Merchandise Value, total transaction value in Rupiah',
     'Garis yang ditampilkan': 'Lines shown', 'Tren GMV per bulan': 'Monthly GMV trend', 'Sepuluh produk dengan GMV terbesar': 'Ten products with the largest GMV',
     'Jumlah video dan sesi live per minggu': 'Videos and live sessions per week', 'Jumlah video per kategori produk': 'Videos per product category',
-    'Kategori dari tab VIDEO BANK.': 'Categories from the VIDEO BANK tab.', 'Konten Live Streaming (LS)': 'Live Streaming (LS) Content', 'Konten Short Video (SV)': 'Short Video (SV) Content',
+    'Kategori dari tab VIDEO BANK.': 'Categories from the VIDEO BANK tab.', 'Kategori dari tab Gabungan TAP&SC (kolom KATEGORI).': 'Categories from the Gabungan TAP&SC tabs (KATEGORI column).', 'Konten Live Streaming (LS)': 'Live Streaming (LS) Content', 'Konten Short Video (SV)': 'Short Video (SV) Content',
     'Konten dan creator': 'Content and creators', 'Konten:': 'Content:', 'Kreator': 'Creators', 'Kreator:': 'Creators:', 'Kreator aktif posting': 'Creators actively posting',
     'Kreator aktif posting konten': 'Creators actively posting content', 'Kreator diakuisisi': 'Acquired creators', 'Kreator Diakuisisi': 'Acquired Creators', 'Kreator menghasilkan GMV': 'Creators generating GMV',
     'Kreator terdaftar di roster': 'Creators registered in roster', 'Kreator yang menghasilkan GMV': 'Creators generating GMV', 'Kreator ber-GMV': 'Creators with GMV', 'Creator baru ber-GMV': 'New creators with GMV',

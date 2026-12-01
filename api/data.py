@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _auth  # noqa: E402
 import _demografi  # noqa: E402
 import _external  # noqa: E402
+import category  # noqa: E402
 
 SPREADSHEET_ID = '1ZBOvn5fReBECSzgXrAS6SNuq7tWDaem9Cf_QhQN4b_8'  # [INT] PZ Cussons
 # Brand yang dikenal server (enum tetap, bukan ID sheet dari klien). None = dashboard belum siap.
@@ -407,14 +408,17 @@ GAB_HEAD = {'user': 'CREATOR USERNAME', 'pid': 'PRODUCT ID', 'name': 'PRODUK NAM
 
 
 def gabungan_columns(rows):
-    """rows = A1:Q tab Gabungan. -> (indeks baris header, {kunci: indeks kolom}, None) / (None, None, alasan)"""
+    """rows = A1:R tab Gabungan. -> (indeks baris header, {kunci: indeks kolom}, None) / (None, None, alasan)"""
     for h, row in enumerate(rows[:10]):
         head = [' '.join(str(v).split()).upper() for v in row]
         if GAB_HEAD['user'] in head:
             lost = [n for n in GAB_HEAD.values() if head.count(n) != 1]
             if lost:
                 return None, None, f'kolom {", ".join(lost)} di baris {h + 1} tidak ada atau dobel'
-            return h, {k: head.index(n) for k, n in GAB_HEAD.items()}, None
+            cols = {k: head.index(n) for k, n in GAB_HEAD.items()}
+            # KATEGORI (opsional): rumus lookup ke tab "KATEGORI PRODUK" per Product ID; None = tab belum punya kolomnya
+            cols['cat'] = head.index('KATEGORI') if head.count('KATEGORI') == 1 else None
+            return h, cols, None
     return None, None, 'baris header "Creator Username" tidak ditemukan di 10 baris pertama'
 
 
@@ -463,7 +467,7 @@ def build(titles, batch, brand='cussons', aff=None):
             months.append((2000 + int(m.group(2)), mm, t, perf))
     months.sort()
 
-    # tab transaksi bertanggal per bulan. Cussons: "Gabungan TAP&SC <Mon>" (A1:Q);
+    # tab transaksi bertanggal per bulan. Cussons: "Gabungan TAP&SC <Mon>" (A1:R);
     # Hansaplast: "Summary (1-31 October) " (L5:AC, header baris 5), sumber SUMIFS tab Creator Performance
     gabungan, gab_clash = {}, []
     for t in titles:
@@ -485,7 +489,7 @@ def build(titles, batch, brand='cussons', aff=None):
         ranges.append(f'{quote(cp)}!A1:AQ')  # sampai AQ: kolom komisi Cussons ada di AP (setelah GMV TOTAL di AO)
         ranges.append(f'{quote(perf)}!A1:P11' if perf else f'{quote(cp)}!A1:A1')
     gab_months = sorted(gabungan)
-    ranges += [f'{quote(gabungan[m])}!{"L5:AC" if hansa else "A1:Q"}' for m in gab_months]
+    ranges += [f'{quote(gabungan[m])}!{"L5:AC" if hansa else "A1:R"}' for m in gab_months]
     if not hansa:
         ranges.append("'Performa Product'!A3:P")
     VB_TAB, LS_TAB = ('VIDEO BANK', None) if hansa else (' VIDEO BANK', 'LIVE STREAMING')
@@ -708,7 +712,7 @@ def build(titles, batch, brand='cussons', aff=None):
                 row0, col0 = 5, 11
             else:
                 row0, cols = gab_cols[mm]
-                C, col0 = {**cols, 'cat': None}, 0
+                C, col0 = cols, 0
             date_of = (lambda r: dmy_iso(cell(r, C['date']))) if hansa else (lambda r: cell(r, C['date']))  # noqa: E731
             num_cols = (C['ls'], C['sl'], C['sv'], C['qty'])
             for ri, r in enumerate(gab_vals[mm], start=row0):
@@ -795,6 +799,8 @@ def build(titles, batch, brand='cussons', aff=None):
     else:
         out['videos'] = video_list(vbv, vbm)
         out['videoSource'] = 'kolom GMV di tab VIDEO BANK'
+        if any(c['cat'] is not None for _, c in gab_cols.values()):
+            out['categorySource'] = 'Gabungan TAP&SC (kolom KATEGORI)'
     return out
 
 
@@ -1443,7 +1449,8 @@ def parse_query(path):
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if not _auth.authorized(self.headers.get('Cookie')):  # allowlist dicek ulang tiap request
+        sess = _auth.authorized(self.headers.get('Cookie'))
+        if not sess:  # allowlist dicek ulang tiap request
             return self._send(401, {'error': 'Sesi berakhir atau akses sudah dicabut, silakan masuk lagi.'})
         ext = external_brand()
         if ext:
@@ -1460,6 +1467,8 @@ class handler(BaseHTTPRequestHandler):
             print(f'[api/data] error ref={ref}', file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             return self._send(502, {'error': f'Data dari sheet gagal dibaca (kode {ref}).'})
+        if brand == 'cussons' and data.get('categorySource') and category.enabled() and category.can_edit(sess):
+            data = {**data, 'catEdit': category.CATEGORIES}  # salinan: izin edit tidak ikut tersimpan di cache bersama
         self._send(200, data)
 
     def _external(self, brand):
