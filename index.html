@@ -1414,7 +1414,7 @@
     $('#side-brand').textContent = 'Affiliate ' + B().name;
     applyBrandTheme(S.brand);
     const st = BRAND_DATA[S.brand];
-    $('#stamp').textContent = S.data ? 'Data per ' + fmtStamp(S.data.generatedAt) + (st && st.stale ? ' (gagal diperbarui)' : '') : 'Belum ada data';
+    $('#stamp').textContent = S.data ? stampText(S.data) + (st && st.stale ? ' (gagal diperbarui)' : '') : 'Belum ada data';
     $('#refresh-btn').hidden = !B().ready;
   }
   const userLabel = () => S.name || (S.me || '').split('@')[0];
@@ -3072,6 +3072,8 @@
   // ---------- Demografi creator per provinsi (user 26 Nov 2026) ----------
   // Sumber: daftar creator kumulatif di sheet (api/_demografi.py); payload hanya angka agregat per provinsi.
   // Peta: peta-indonesia.json (38 provinsi, CC BY 4.0), dimuat sekali saat halaman ini pertama dibuka.
+  // label waktu: edit terakhir sheet; tanpa info itu, katakan apa adanya bahwa ini waktu pengambilan (user 1 Des 2026)
+  const stampText = (d) => (d.sheetEditedAt ? 'Sheet terakhir diedit ' + fmtStamp(d.sheetEditedAt) : 'Data diambil ' + fmtStamp(d.generatedAt));
   const demoGmv = (p) => p.gmvSv + p.gmvLs + (p.gmvSl || 0);  // gmvSl (share link) hanya ada di Cussons
   const DEMO_UKUR = {
     '': ['Semua creator', (p) => p.creators, (v) => `${int(v)} creator`],
@@ -3173,8 +3175,8 @@
     c.fillStyle = '#f4f4f5'; c.fillRect(0, 0, W, H);
     c.fillStyle = accent; c.fillRect(0, 0, W, 112);
     text(trText(`Sebaran Creator ${B().name}`), 40, 55, 38, { bold: true, color: '#ffffff' });
-    const when = new Date(S.data.generatedAt).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-    text(`${trText(label)} ${trText('per provinsi')} · ${trText(d.mode === 'roster' ? 'Semua creator di Creator Performance' : 'Status Produk Delivered')} · ${trText(`Data per ${when}`)}`, 40, 90, 20, { color: '#ffffff' });
+    const when = new Date(S.data.sheetEditedAt || S.data.generatedAt).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    text(`${trText(label)} ${trText('per provinsi')} · ${trText(d.mode === 'roster' ? 'Semua creator di Creator Performance' : 'Status Produk Delivered')} · ${trText(`${S.data.sheetEditedAt ? 'Sheet terakhir diedit' : 'Data diambil'} ${when}`)}`, 40, 90, 20, { color: '#ffffff' });
 
     const top = d.provinces[0];
     const tiles = [
@@ -4402,7 +4404,7 @@
     ['s.d. minggu {}', 'through week {1}'], ['s.d. {}', 'through {1}'], ['{} s.d. {}', '{1} to {2}'], ['{} sampai {}', '{1} to {2}'],
     ['Target s.d. {}', 'Target through {1}'], ['target s.d. {}', 'target through {1}'], ['Realisasi {}', 'Actual {1}'], ['Kurang {}', 'Short {1}'], ['Lebih {}', 'Over {1}'],
     ['Affiliate {}', 'Affiliate {1}'], ['Dashboard {} sedang disiapkan', 'Dashboard {1} is being prepared'], ['Laporan Performa', 'Performance Report'],
-    ['{} sedang aktif', '{1} active now'], ['Data per {}', 'Data as of {1}'], ['cut off sheet: {}', 'sheet cut-off: {1}'], ['Cut off {}', 'Cut-off {1}'],
+    ['{} sedang aktif', '{1} active now'], ['Data per {}', 'Data as of {1}'], ['Sheet terakhir diedit {}', 'Sheet last edited {1}'], ['Data diambil {}', 'Data fetched {1}'], ['cut off sheet: {}', 'sheet cut-off: {1}'], ['Cut off {}', 'Cut-off {1}'],
     ['GMV per minggu {}, data sampai {}.', 'Weekly GMV {1}, data up to {2}.'], ['{} pembanding', '{1} comparison'],
   ];
   // terjemahan halaman Proyeksi & Plan dan peta creator (user 17 Nov 2026)
@@ -4913,7 +4915,7 @@
     if (!st.data && st.error) return `<p class="pk-msg">Ringkasan belum bisa dimuat: ${esc(st.error.message || st.error)} Dashboard tetap bisa dibuka.</p>`;
     if (!st.data) return '<span class="sr">Memuat ringkasan…</span><span class="pk-skel" style="width:40%"></span><span class="pk-skel big"></span><span class="pk-skel"></span><span class="pk-skel" style="width:85%"></span>';
     const d = st.data, mo = d.months[d.months.length - 1];
-    const foot = `<p class="pk-when">Data diambil ${esc(fmtStamp(d.generatedAt))}${st.stale ? ' · gagal diperbarui, ini angka lama' : ''}</p>`;
+    const foot = `<p class="pk-when">${esc(stampText(d))}${st.stale ? ' · gagal diperbarui, ini angka lama' : ''}</p>`;
     if (!mo) return '<p class="pk-msg">Belum ada bulan yang terbaca di sheet.</p>' + foot;
     const now = new Date(d.generatedAt);
     const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;

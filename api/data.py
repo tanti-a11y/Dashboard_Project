@@ -396,6 +396,32 @@ def fetch_sheets(spreadsheet_id=SPREADSHEET_ID):
     return titles, batch, meta.get('properties', {}).get('title', '')
 
 
+def sheet_edited_at(ids):
+    """Waktu edit terakhir spreadsheet menurut Google Drive (beberapa sheet: yang terbaru), ISO UTC. None = tidak diketahui.
+    Sheets API tidak punya info ini, jadi pakai token terpisah GOOGLE_META_REFRESH_TOKEN (scope drive.metadata.readonly:
+    tidak bisa membaca isi file). Gagal di sini tidak boleh menjatuhkan dashboard."""
+    token = os.environ.get('GOOGLE_META_REFRESH_TOKEN', '').strip()
+    if not token:
+        return None
+    try:
+        from google.auth.transport.requests import AuthorizedSession
+        from google.oauth2.credentials import Credentials
+        session = AuthorizedSession(Credentials(
+            None, refresh_token=token, token_uri='https://oauth2.googleapis.com/token',
+            client_id=os.environ['GOOGLE_OAUTH_CLIENT_ID'], client_secret=os.environ['GOOGLE_OAUTH_CLIENT_SECRET'],
+            scopes=['https://www.googleapis.com/auth/drive.metadata.readonly']))
+        times = []
+        for i in ids:
+            r = session.get(f'https://www.googleapis.com/drive/v3/files/{i}',
+                            params={'fields': 'modifiedTime', 'supportsAllDrives': 'true'}, timeout=10)
+            r.raise_for_status()
+            times.append(r.json()['modifiedTime'])
+        return max(times)  # format Google seragam (RFC 3339 UTC), urutan teks = urutan waktu
+    except Exception as e:  # noqa: BLE001
+        print(f'[drive] waktu edit gagal dibaca: {type(e).__name__} {str(e)[:200]}', file=sys.stderr)
+        return None
+
+
 # header tab Summary Hansaplast (baris 5, indeks dari kolom L) yang dipakai
 SUMMARY_HEAD = {0: 'USERNAME', 1: 'PRODUK', 3: 'PRO', 4: 'WAKTU', 5: 'WEEK', 10: 'GMV LS', 12: 'GMV SL', 14: 'GMV SV',
                 15: 'TOTAL QTY'}
@@ -1417,6 +1443,8 @@ def get_data(brand='cussons', force=False):
     fresh = c['data'] and now - c['at'] < CACHE_TTL
     if fresh and not (force and now - c['at'] >= REFRESH_MIN_GAP):
         return c['data']
+    # dibaca SEBELUM isi sheet: edit yang masuk di tengah proses tidak diakui sebagai sudah tampil
+    edited = sheet_edited_at([BRANDS[brand]] + ([HANSA_AFF_ID] if brand == 'hansaplast' else []))
     f = fetch_sheets(BRANDS[brand])
     if brand in NP_CFG:
         data = build_npure(f[0], f[1], f[2] if len(f) > 2 else '', brand)
@@ -1424,7 +1452,7 @@ def get_data(brand='cussons', force=False):
         data = build(f[0], f[1], brand, fetch_sheets(HANSA_AFF_ID))
     else:
         data = build(f[0], f[1])
-    c['data'] = {**data, 'brand': brand, **LABELS[brand]}
+    c['data'] = {**data, 'brand': brand, 'sheetEditedAt': edited, **LABELS[brand]}
     c['at'] = now
     return c['data']
 

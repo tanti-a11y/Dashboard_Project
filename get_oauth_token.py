@@ -19,6 +19,10 @@ import webbrowser
 # --write: token TULIS untuk edit kategori (api/category.py), disimpan di env terpisah dari token baca
 WRITE = '--write' in sys.argv[2:]
 SCOPE = 'https://www.googleapis.com/auth/spreadsheets' + ('' if WRITE else '.readonly')
+# --meta: token waktu edit sheet (label dashboard); hanya metadata Drive, tidak bisa membaca isi file
+META = '--meta' in sys.argv[2:]
+if META:
+    SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly'
 
 cfg = json.load(open(sys.argv[1], encoding='utf-8'))
 cfg = cfg.get('installed') or cfg.get('web')
@@ -62,6 +66,9 @@ tok = json.load(urllib.request.urlopen(cfg['token_uri'], body))
 if 'refresh_token' not in tok:
     sys.exit('Google tidak mengirim refresh token: ' + json.dumps(tok))
 print('Isi Environment Variables di Vercel:\n')
+if META:
+    print('GOOGLE_META_REFRESH_TOKEN =', tok['refresh_token'])
+    sys.exit()
 if WRITE:
     print('GOOGLE_WRITE_REFRESH_TOKEN =', tok['refresh_token'])
     sys.exit()
