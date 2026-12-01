@@ -5,7 +5,7 @@ penulisan ke sheet sama sekali. Tanpa ?brand = cussons (link/klien lama).
 
 Sumber angka resmi = tab "Creator Performance PZ Cussons <Month>'26" (sama dengan
 laporan tim). Target dari "Performance <Bulan>". Produk dari "Gabungan TAP&SC <Mon>"
-(Agustus ke atas) atau "Performa Product" (bulan yang belum punya Gabungan).
+atau "Performa Product" (bulan yang belum punya Gabungan).
 Konten per minggu dari "LIVE STREAMING" & " VIDEO BANK".
 Hansaplast memakai pembangun yang sama (build(..., 'hansaplast')): produk dari "Summary (1-31 October) ",
 VIDEO BANK & target (PHASING) dari spreadsheet Affiliate Tracker, tanpa live dan tanpa target mingguan.
@@ -400,6 +400,24 @@ SUMMARY_HEAD = {0: 'USERNAME', 1: 'PRODUK', 3: 'PRO', 4: 'WAKTU', 5: 'WEEK', 10:
                 15: 'TOTAL QTY'}
 
 
+# kolom tab "Gabungan TAP&SC <Mon>" (Cussons) yang dipakai, dicari dari teks baris header, bukan posisi tetap:
+# tab Jun–Jul tanpa kolom "Product Fokus" (kolom sesudah CAT bergeser satu) dan header Jun ada di baris 3, bukan 2
+GAB_HEAD = {'user': 'CREATOR USERNAME', 'pid': 'PRODUCT ID', 'name': 'PRODUK NAME', 'date': 'DATE', 'week': 'WEEK',
+            'ls': 'GMV LS', 'sl': 'GMV SL', 'sv': 'GMV SV', 'qty': 'KUANTITAS SOLD'}
+
+
+def gabungan_columns(rows):
+    """rows = A1:Q tab Gabungan. -> (indeks baris header, {kunci: indeks kolom}, None) / (None, None, alasan)"""
+    for h, row in enumerate(rows[:10]):
+        head = [' '.join(str(v).split()).upper() for v in row]
+        if GAB_HEAD['user'] in head:
+            lost = [n for n in GAB_HEAD.values() if head.count(n) != 1]
+            if lost:
+                return None, None, f'kolom {", ".join(lost)} di baris {h + 1} tidak ada atau dobel'
+            return h, {k: head.index(n) for k, n in GAB_HEAD.items()}, None
+    return None, None, 'baris header "Creator Username" tidak ditemukan di 10 baris pertama'
+
+
 def dmy_iso(v):
     """Tanggal teks DD-MM-YYYY (tab Summary Hansaplast Sep 2026, mis. "09-09-2026") -> "YYYY-MM-DD"; lainnya apa adanya"""
     m = re.fullmatch(r'(\d{2})-(\d{2})-(\d{4})', str(v).strip())
@@ -445,7 +463,7 @@ def build(titles, batch, brand='cussons', aff=None):
             months.append((2000 + int(m.group(2)), mm, t, perf))
     months.sort()
 
-    # tab transaksi bertanggal per bulan. Cussons: "Gabungan TAP&SC <Mon>" (A3:Q);
+    # tab transaksi bertanggal per bulan. Cussons: "Gabungan TAP&SC <Mon>" (A1:Q);
     # Hansaplast: "Summary (1-31 October) " (L5:AC, header baris 5), sumber SUMIFS tab Creator Performance
     gabungan, gab_clash = {}, []
     for t in titles:
@@ -467,7 +485,7 @@ def build(titles, batch, brand='cussons', aff=None):
         ranges.append(f'{quote(cp)}!A1:AQ')  # sampai AQ: kolom komisi Cussons ada di AP (setelah GMV TOTAL di AO)
         ranges.append(f'{quote(perf)}!A1:P11' if perf else f'{quote(cp)}!A1:A1')
     gab_months = sorted(gabungan)
-    ranges += [f'{quote(gabungan[m])}!{"L5:AC" if hansa else "A3:Q"}' for m in gab_months]
+    ranges += [f'{quote(gabungan[m])}!{"L5:AC" if hansa else "A1:Q"}' for m in gab_months]
     if not hansa:
         ranges.append("'Performa Product'!A3:P")
     VB_TAB, LS_TAB = ('VIDEO BANK', None) if hansa else (' VIDEO BANK', 'LIVE STREAMING')
@@ -500,6 +518,17 @@ def build(titles, batch, brand='cussons', aff=None):
                 del gab_vals[m_]
             else:
                 gab_vals[m_] = gab_vals[m_][1:]
+    gab_cols = {}  # Cussons: bulan -> (indeks baris data pertama, peta kolom)
+    if not hansa:
+        for m_ in list(gab_vals):
+            h, cols, err = gabungan_columns(gab_vals[m_])
+            if err:
+                gab_clash.append(f'Header tab "{gabungan[m_].strip()}" tidak sesuai ({err}): data harian {BULAN_ID[m_]} '
+                                 'tidak ditampilkan dan produk memakai tab "Performa Product".')
+                del gab_vals[m_]
+            else:
+                gab_cols[m_] = (h + 1, cols)
+                gab_vals[m_] = gab_vals[m_][h + 1:]
     pp_vals = [] if hansa else rest[len(gab_months)]
     vbv = {k: v for (k, _), v in zip(vb_plan, tail)}
     lsv = {k: v for (k, _), v in zip(ls_plan, tail[len(vb_plan):])}
@@ -667,16 +696,19 @@ def build(titles, batch, brand='cussons', aff=None):
         # Produk
         products, unknown_creator_gmv = {}, 0
         wrows, p_weeks, p_weekly, p_probs, p_support = [], None, {}, {}, 'no-dates'
-        daily = None  # Jun–Jul: mentah per hari sudah tidak ada -> tanpa data harian
+        daily = None  # bulan tanpa tab transaksi bertanggal -> tanpa data harian
         if mm in gab_vals:
             src = gabungan[mm].strip() if hansa else f'Gabungan TAP&SC {calendar.month_abbr[mm]}'
-            # kolom Gabungan (A3:Q): A username, C product id, D nama, G tanggal, H label minggu, I GMV LS, K GMV SL,
-            # M GMV SV, P kuantitas. Summary Hansaplast (L5:AC, indeks dari L): L username, M nama produk (tanpa ID ->
-            # nama = kunci produk), O PRO (kategori, keputusan owner), P tanggal, Q label minggu, V GMV LS, X GMV SL,
-            # Z GMV SV, AA total qty
-            C = (dict(user=0, pid=1, name=1, cat=3, date=4, week=5, ls=10, sl=12, sv=14, qty=15) if hansa
-                 else dict(user=0, pid=2, name=3, cat=None, date=6, week=7, ls=8, sl=10, sv=12, qty=15))
-            row0, col0 = (5, 11) if hansa else (2, 0)  # baris data pertama - 1, indeks kolom pertama range
+            # kolom Gabungan: dari teks header (gabungan_columns). Summary Hansaplast (L5:AC, indeks dari L): L username,
+            # M nama produk (tanpa ID -> nama = kunci produk), O PRO (kategori, keputusan owner), P tanggal,
+            # Q label minggu, V GMV LS, X GMV SL, Z GMV SV, AA total qty
+            # row0 = baris data pertama - 1, col0 = indeks kolom pertama range
+            if hansa:
+                C = dict(user=0, pid=1, name=1, cat=3, date=4, week=5, ls=10, sl=12, sv=14, qty=15)
+                row0, col0 = 5, 11
+            else:
+                row0, cols = gab_cols[mm]
+                C, col0 = {**cols, 'cat': None}, 0
             date_of = (lambda r: dmy_iso(cell(r, C['date']))) if hansa else (lambda r: cell(r, C['date']))  # noqa: E731
             num_cols = (C['ls'], C['sl'], C['sv'], C['qty'])
             for ri, r in enumerate(gab_vals[mm], start=row0):
