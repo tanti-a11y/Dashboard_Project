@@ -11,7 +11,7 @@
     { k: 'sv', n: 'Video', long: 'Short Video', c: 'var(--sv)', hex: '#eb6834' },
     { k: 'sl', n: 'Sharelink', long: 'Sharelink', c: 'var(--sl)', hex: '#1baf7a' },
   ];
-  const PAGES = [['ringkasan', 'Ringkasan'], ['creator', 'Creator'], ['produk', 'Produk'], ['konten', 'Konten'], ['kampanye', 'Kampanye'], ['peta', 'Peta Creator']];
+  const PAGES = [['ringkasan', 'Ringkasan'], ['creator', 'Creator'], ['produk', 'Produk'], ['konten', 'Konten'], ['kampanye', 'Kampanye'], ['peta', 'Peta Creator']].filter((p) => !(CUSSONS && p[0] === 'kampanye'));  // Cussons: kampanye disembunyikan
   let K = null, GEO = null;
   const u = { mi: 0, page: 'ringkasan', back: 'ringkasan', charts: {}, mapMode: 'n', cq: '', cn: 25, cs: 'cur', cd: -1, cx: null, nbAll: false, mv10: false, prov: '' };
 
@@ -368,7 +368,7 @@
       <h3>Live Streaming</h3>${table(['No', 'Kreator', 'GMV', 'Tanggal', 'Durasi'], cur.lives.map((l, i) => [i + 1, b(l.c), rpFull(l.gmv), dmy(l.d), hms(l.dur)]))}
       <h2>5. Top Produk</h2>${table(['No', 'Produk', 'GMV', 'Terjual'], cur.products.slice(0, 10).map((p, i) => [i + 1, b(shortName(p[1])), rpFull(p[2]), num(p[3])]))}
       <h2>6. Top Kreator</h2>${table(['No', 'Kreator', 'GMV LS', 'GMV SV', 'GMV SL', 'Total'], A.cr.slice(0, 10).map((c, i) => [i + 1, b(c.u), rp(c.ls), rp(c.sv), rp(c.sl), rp(total(c))]))}
-      <h2>7. Kampanye</h2>${table(['Kampanye', 'Periode', 'Peserta', 'Hasil', 'Pemenang'], camps.map((c) => [b(c.name), b(c.period || '—'), b(c.participants || '—'), pre(c.output || '—'), pre(c.winners || '—')]))}
+      ${CUSSONS ? '' : `<h2>7. Kampanye</h2>${table(['Kampanye', 'Periode', 'Peserta', 'Hasil', 'Pemenang'], camps.map((c) => [b(c.name), b(c.period || '—'), b(c.participants || '—'), pre(c.output || '—'), pre(c.winners || '—')]))}`}
       <p class="foot">Dibuat otomatis dari dashboard pada ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.</p></article>`;
   }
   const monthChips = () => `<div class="chips${CUSSONS ? ' mchips' : ''}" role="group" aria-label="Bulan">${K.months.map((m, i) => `<button type="button" class="chip ${i === u.mi ? 'on' : ''}" data-mi="${i}" aria-pressed="${i === u.mi}" aria-label="${BULAN[m.m]}">${CUSSONS ? BLN[m.m] : BULAN[m.m]}</button>`).join('')}</div>`;
