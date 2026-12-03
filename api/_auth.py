@@ -154,7 +154,10 @@ def is_allowed(email, hosted_domain):
     email = (email or '').lower()
     domains = {d.strip().lower() for d in os.environ.get('ALLOWED_DOMAINS', '').split(',') if d.strip()}
     emails = {e.strip().lower() for e in os.environ.get('ALLOWED_EMAILS', '').split(',') if e.strip()}
-    return email in emails or email.rpartition('@')[2] in domains or (hosted_domain or '').lower() in domains
+    # entri ALLOWED_EMAILS yang diawali @ (mis. @pzcussons.com) = seluruh domain itu boleh LIHAT saja (tidak bisa Buat kode)
+    viewers = {e[1:] for e in emails if e.startswith('@')}
+    dom, hd = email.rpartition('@')[2], (hosted_domain or '').lower()
+    return email in emails or dom in domains or hd in domains or dom in viewers or hd in viewers
 
 
 if __name__ == '__main__':
@@ -182,6 +185,10 @@ if __name__ == '__main__':
     g = make_cookie('A@gmail.com', 'A').split(';')[0]
     assert authorized(d)['e'] == 'x@warnaemasindonesia.com' and authorized(g)['e'] == 'A@gmail.com'
     assert authorized(c)['e'] == 'x@warnaemasindonesia.com'  # tanpa hd tetap sah lewat domain email
+    os.environ['ALLOWED_EMAILS'] = 'a@gmail.com, @PZCussons.com'
+    assert is_allowed('Susi@pzcussons.com', None) and is_allowed('x@gmail.com', 'pzcussons.com') and is_allowed('a@gmail.com', None)
+    assert not is_allowed('x@sub.pzcussons.com', None) and not is_allowed('pzcussons.com@gmail.com', None)
+    assert not can_invite(authorized(make_cookie('s@pzcussons.com', 'S').split(';')[0]))  # domain lihat saja: tidak bisa Buat kode
     os.environ.update(ALLOWED_DOMAINS='', ALLOWED_EMAILS='')  # akses dicabut
     assert session_email(d) and authorized(d) is None and authorized(g) is None
     print('auth OK')
