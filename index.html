@@ -782,8 +782,8 @@
   function rp(v) {
     if (v == null) return '-';
     const a = Math.abs(v), s = v < 0 ? '-' : '';
-    if (a >= 1e9) return s + 'Rp' + nf1.format(a / 1e9) + (UI_EN ? ' bn' : ' M');
-    if (a >= 1e6) return s + 'Rp' + nf1.format(a / 1e6) + (UI_EN ? ' mn' : ' jt');
+    if (a >= 1e9) return s + 'Rp' + nf1.format(a / 1e9) + (UI_EN ? 'B' : ' M');
+    if (a >= 1e6) return s + 'Rp' + nf1.format(a / 1e6) + (UI_EN ? 'M' : ' jt');
     if (a >= 1e3) return s + 'Rp' + nf1.format(a / 1e3) + (UI_EN ? 'k' : ' rb');
     return s + 'Rp' + nf0.format(a);
   }
