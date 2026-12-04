@@ -11,9 +11,9 @@
     { k: 'sv', n: 'Video', long: 'Short Video', c: 'var(--sv)', hex: '#eb6834' },
     { k: 'sl', n: 'Sharelink', long: 'Sharelink', c: 'var(--sl)', hex: '#1baf7a' },
   ];
-  const PAGES = [['ringkasan', 'Ringkasan'], ['creator', 'Creator'], ['produk', 'Produk'], ['konten', 'Konten'], ['kampanye', 'Kampanye'], ['peta', 'Peta Creator']].filter((p) => !(CUSSONS && p[0] === 'kampanye'));  // Cussons: kampanye disembunyikan
+  const PAGES = [['ringkasan', 'Ringkasan'], ['creator', 'Creator'], ['produk', 'Produk'], ['konten', 'Konten'], ['kampanye', 'Kampanye'], ['peta', 'Peta Creator'], ['plan', 'Proyeksi & Plan']].filter((p) => !(CUSSONS && p[0] === 'kampanye'));  // Cussons: kampanye disembunyikan
   let K = null, GEO = null;
-  const u = { mi: 0, page: 'ringkasan', back: 'ringkasan', charts: {}, mapMode: 'n', cq: '', cn: 25, cs: 'cur', cd: -1, cx: null, nbAll: false, mv10: false, prov: '' };
+  const u = { mi: 0, page: 'ringkasan', back: 'ringkasan', charts: {}, mapMode: 'n', cq: '', cn: 25, cs: 'cur', cd: -1, cx: null, nbAll: false, mv10: false, prov: '', fk: 0.5, tgt: 0, planChart: null };
 
   // ---------- util ----------
   const $ = (s) => document.querySelector(s);
@@ -351,6 +351,134 @@
     wrap.addEventListener('pointerleave', () => { tip.hidden = true; });
   }
 
+  // ---------- Proyeksi & Plan (meniru halaman internal; user 4 Des 2026) ----------
+  // 1) Landing: GMV akhir bulan kalau laju sekarang berlanjut (pace rata-rata, dan pace 7 hari terakhir dari data harian).
+  // 2) Plan bulan depan: selisih ke target dan creator yang didorong. Potensi = estimasi dari pola konten vs GMV creator itu
+  //    sendiri dikali asumsi realisasi (25/50/75%), bukan janji. Target bulan depan default = target bulan ini.
+  const PLAN_FK = [0.25, 0.5, 0.75];
+  const PLAN_TYPE = { reaktif: 'Aktifkan lagi', efisien: 'Naikkan posting', coaching: 'Coaching konten' };
+  const median = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const quantile = (a, q) => { if (!a.length) return 0; const t = a.slice().sort((x, y) => x - y), k = (t.length - 1) * q, f = Math.floor(k); return t[f] + (t[Math.min(t.length - 1, f + 1)] - t[f]) * (k - f); };
+  // creator bulan itu: GMV total + jumlah konten (video + live); konten null = rincian konten tidak terbaca (tidak dipetakan)
+  const planRows = (mo) => mo.creators.map((c) => ({ u: c[0], gmv: c[1] + c[2] + c[3], konten: c[4] ?? null }));
+  function segmentRows(rows) {
+    const known = rows.filter((r) => r.konten != null);
+    const xs = known.filter((r) => r.konten > 0).map((r) => r.konten), ys = known.filter((r) => r.gmv > 0).map((r) => r.gmv);
+    if (!xs.length || !ys.length) return null;
+    const gp = known.filter((r) => r.konten > 0 && r.gmv > 0).map((r) => r.gmv / r.konten);
+    return { xT: median(xs), yT: median(ys), medGpk: median(gp) };
+  }
+  const plink = (name) => `<button type="button" class="cpick" data-pc="${b(name)}">${b(name)}</button>`;
+  function pagePlan(A) {
+    const { cur, el, full, gmv, target: tG } = A, dim = cur.days, M = A.M, nm = BULAN[cur.m];
+    u.planChart = null;
+    if (!el || !cur.creators.length) return '<section class="card"><h2>Belum ada data untuk diproyeksikan</h2><p class="cap">Pilih bulan lain.</p></section>';
+    const remain = dim - el, scale = full ? 1 : dim / el;
+    const daily = dayRows(cur).length ? dayRows(cur).map((t) => t[0] + t[1] + t[2]) : null;
+    const avg = gmv / el, recent = daily && el >= 7 ? sum(daily.slice(el - 7, el)) / 7 : null;
+    const landAvg = full ? gmv : gmv + avg * remain, landRecent = !full && recent != null ? gmv + recent * remain : null;
+    const need = tG && remain > 0 ? Math.max(0, tG - gmv) / remain : null;
+
+    // ---- 1) landing bulan ini ----
+    const card = (lab, val, sub, ratio) => `<div class="card stat"><div class="k">${lab}</div><div class="v">${val}</div>${ratio != null ? `<div>${statusTag(ratio)}</div>` : ''}<div class="k">${sub || ''}</div></div>`;
+    const cards = [
+      card(full ? 'Realisasi akhir bulan' : `Realisasi s.d. ${el} ${M}`, rpFull(gmv), tG ? `Target bulan ${rpFull(tG)}` : 'Belum ada target GMV bulan ini', tG ? gmv / tG : null),
+      !full && card('Landing: pace rata-rata', rpFull(landAvg), `${rpFull(avg)} per hari × ${dim} hari`, tG ? landAvg / tG : null),
+      landRecent != null && card('Landing: pace 7 hari terakhir', rpFull(landRecent), `${rpFull(recent)} per hari (7 hari terakhir)`, tG ? landRecent / tG : null),
+      need != null && card('GMV harian yang dibutuhkan', rpFull(need), `${remain} hari tersisa${avg > 0 ? ` · ${num(need / avg, 1)}× rata-rata sekarang` : ''}`, null),
+    ].filter(Boolean);
+    const gapTxt = !full && tG ? `Kalau laju sekarang berlanjut, ${nm} mendarat di ${rpFull(landAvg)} (${pc(landAvg / tG)} dari target)${landAvg >= tG ? ', sudah di atas target.' : `, kurang ${rpFull(tG - landAvg)}.`}` : '';
+    const kpiRows = [['Video (SV)', cur.kpi.sv], ['Sesi live (LS)', cur.kpi.ls]].filter(([, [, a]]) => a != null)
+      .map(([n, [t, a]]) => { const land = a * scale; return `<tr><td>${n}</td><td class="num">${num(a)}</td><td class="num">${t ? num(t) : '—'}</td><td class="num">${num(Math.round(land))}</td><td>${t ? statusTag(land / t) : '<span class="empty">Belum ada target</span>'}</td></tr>`; }).join('');
+    const land = `<section class="card"><h2>Proyeksi landing ${nm} ${cur.year}${info('Landing = perkiraan GMV di akhir bulan. Pace rata-rata = GMV per hari sejauh ini × jumlah hari bulan. Pace 7 hari terakhir memakai rata-rata 7 hari terbaru (data harian), jadi lebih peka terhadap tren terbaru. Ini perkiraan linear, bukan jaminan.')}</h2>
+      <p class="cap">${full ? `Bulan sudah selesai (1–${dim} ${M}).` : `Data s.d. ${el} ${M}, sisa ${remain} hari.`} ${gapTxt}</p>
+      <div class="grid g${cards.length > 2 ? 4 : 2} rowgap">${cards.join('')}</div>
+      ${full ? '' : '<div class="chart"><canvas id="chPlan" aria-label="GMV kumulatif, proyeksi, dan target"></canvas></div>'}
+      ${kpiRows ? `<div class="tw" style="margin-top:16px"><table><thead><tr><th>KPI konten</th><th class="num">Realisasi</th><th class="num">Target bulan</th><th class="num">${full ? 'Akhir bulan' : 'Landing'}</th><th>Status landing</th></tr></thead><tbody>${kpiRows}</tbody></table></div>` : ''}</section>`;
+
+    // ---- 2) plan bulan depan ----
+    const nY = cur.m === 12 ? cur.year + 1 : cur.year, nM = cur.m % 12 + 1, nName = BULAN[nM], nDim = new Date(nY, nM, 0).getDate();
+    const fk = u.fk, tIn = u.tgt > 0 ? u.tgt * 1e6 : null, nTarget = tIn || tG;
+    const base = landAvg, gap = nTarget ? Math.max(0, nTarget - base) : null;
+    const rows = planRows(cur), seg = segmentRows(rows);
+    const prevMap = A.prev ? new Map(planRows(A.prev).map((r) => [r.u.toLowerCase(), r])) : null;
+    const p75 = seg ? quantile(rows.filter((r) => r.gmv > 0).map((r) => r.gmv), 0.75) * scale : 0;  // batas wajar: level creator papan atas
+    const inRoster = new Set(rows.map((r) => r.u.toLowerCase())), cands = [];
+    if (seg) for (const r of rows) {
+      if (r.konten == null) continue;
+      const gM = r.gmv * scale, kM = r.konten * scale, old = prevMap && prevMap.get(r.u.toLowerCase()), oldG = old ? old.gmv : 0;
+      let type, up, goal, act;
+      if (oldG > 0 && gM < 0.5 * oldG) {
+        type = 'reaktif'; up = (oldG - gM) * fk; goal = oldG;
+        act = `Hubungi dan aktifkan lagi: ${rp(oldG)} bulan lalu, ${rp(gM)} bulan ini.`;
+      } else if (r.konten > 0 && r.gmv / r.konten < seg.medGpk) {
+        type = 'coaching'; goal = Math.min(gM + (seg.medGpk - r.gmv / r.konten) * kM, Math.max(gM, p75)); up = (goal - gM) * fk;
+        act = `Coaching konten dan pilihan produk: ${num(Math.round(kM))} konten sebulan, GMV per konten ${rp(r.gmv / r.konten)} (median ${rp(seg.medGpk)}).`;
+      } else if (r.konten < seg.xT && r.gmv > 0) {
+        const g = r.konten > 0 ? r.gmv / r.konten : seg.medGpk;
+        type = 'efisien'; goal = Math.min(gM + (seg.xT - r.konten) * scale * g, Math.max(gM, p75)); up = (goal - gM) * fk;
+        act = `Naikkan posting dari ${num(Math.round(kM))} ke ${num(Math.round(seg.xT * scale))} konten sebulan.`;
+      } else continue;
+      if (up > 0) cands.push({ u: r.u, type, up, goal, act, gM, kM });
+    }
+    if (seg && prevMap) for (const [key, o] of prevMap) {  // ber-GMV bulan lalu tapi tidak ada di roster bulan ini
+      if (inRoster.has(key) || !(o.gmv > 0)) continue;
+      cands.push({ u: o.u, type: 'reaktif', up: o.gmv * fk, goal: o.gmv, gM: 0, kM: 0, out: true, act: `Tidak di roster ${nm}: ${rp(o.gmv)} bulan lalu. Masukkan kembali dan aktifkan.` });
+    }
+    cands.sort((a, c) => c.up - a.up);
+    const potTotal = sum(cands, (c) => c.up);
+    let picks = [], cum = 0;
+    if (gap > 0) { for (const c of cands) { if (cum >= gap) break; picks.push(c); cum += c.up; } } else picks = cands.slice(0, 10);
+    const short = gap > 0 ? Math.max(0, gap - potTotal) : 0, medG = seg ? seg.yT * scale : null, newN = short > 0 && medG ? Math.ceil(short / (medG * fk)) : 0;
+    const top3 = A.cr.slice(0, 3), top3Share = gmv ? sum(top3, total) / gmv : 0, berGmv = A.cr.length;
+    const needCreators = nTarget && berGmv && gmv > 0 ? Math.ceil(nTarget / (gmv * scale / berGmv)) : null;
+    const sumCards = [
+      card(`Target ${nName}`, nTarget ? rpFull(nTarget) : '—', tIn ? 'Diisi manual' : tG ? 'Sama dengan target bulan ini' : 'Isi target di kotak atas', null),
+      card(`Dasar (landing ${nm})`, rpFull(base), full ? 'Realisasi bulan itu' : 'Pace rata-rata', null),
+      nTarget && card('Selisih yang harus ditambah', gap > 0 ? rpFull(gap) : 'Sudah di atas target', base > 0 && gap > 0 ? `+${pc(gap / base)} dari dasar` : 'Fokus pertahankan', null),
+      nTarget && card('Ritme per minggu', rpFull(nTarget / nDim * 7), `${rpFull(nTarget / nDim)} per hari · ${nDim} hari`, null),
+    ].filter(Boolean);
+    const SHOWN = 30;
+    let run = 0;
+    const rowsH = picks.slice(0, SHOWN).map((c, k) => { run += c.up; return `<tr><td>${k + 1}</td><td>${plink(c.u)}<br><span class="tag">${PLAN_TYPE[c.type]}</span>${c.out ? ' <span class="empty">(tidak di roster)</span>' : ''}</td>
+      <td style="min-width:240px">${c.act}</td><td class="num">${c.out ? '—' : num(Math.round(c.kM))}</td><td class="num">${rpFull(c.gM)}</td><td class="num">${rpFull(c.goal)}</td><td class="num"><b>+${rpFull(c.up)}</b></td><td class="num">${gap > 0 ? pc(Math.min(1, run / gap)) : '—'}</td></tr>`; }).join('');
+    const verdict = !nTarget ? 'Isi target bulan depan di kotak atas untuk melihat creator yang perlu didorong.'
+      : gap === 0 ? `Landing ${nm} sudah di atas target ${nName}. Prioritas: jaga creator utama dan dorong yang masih punya ruang tumbuh.`
+      : !seg ? 'Belum cukup creator yang posting dan ber-GMV untuk menyusun rekomendasi.'
+      : picks.length && cum >= gap ? `${num(picks.length)} creator di bawah ini cukup untuk menutup selisih ${rpFull(gap)} (dengan asumsi ${fk * 100}% dari potensi tercapai).`
+      : `Seluruh potensi creator yang ada (${num(cands.length)} creator, ${rpFull(potTotal)}) belum menutup selisih ${rpFull(gap)}. Masih kurang ${rpFull(short)}${newN ? `, setara ± ${num(newN)} creator baru ber-GMV` : ''}.`;
+    const def = tG ? Math.round(tG / 1e6) : '';
+    const inputs = `<div class="pform"><label><span class="k">Target ${nName} (Rp juta)</span><input id="ptgt" type="number" min="0" step="1" inputmode="numeric" placeholder="${def || 'isi target'}" value="${u.tgt > 0 ? u.tgt : ''}"></label>
+      <div><span class="k">Asumsi realisasi</span><div class="chips" role="group" aria-label="Asumsi realisasi">${PLAN_FK.map((v) => `<button type="button" class="chip ${fk === v ? 'on' : ''}" data-fk="${v}" aria-pressed="${fk === v}">${v * 100}%</button>`).join('')}</div></div>
+      <p class="cap">Kosong = pakai target bulan ini${def ? ` (Rp${num(def)} jt)` : ''}. Asumsi = berapa persen dari potensi creator yang dianggap tercapai.</p></div>`;
+    const plan = `<section class="card"><h2>Plan ${nName}: creator yang didorong${info('Potensi tiap creator dihitung dari pola konten dan GMV-nya sendiri: (1) Aktifkan lagi = GMV bulan lalu yang hilang; (2) Naikkan posting = tambah konten sampai median creator aktif, dengan GMV per konten miliknya; (3) Coaching = naikkan GMV per konten ke median. Semua dikalikan asumsi realisasi. Ini estimasi untuk prioritas, bukan target resmi.')}</h2>
+      ${inputs}<p class="cap">${verdict}</p>
+      <div class="grid g${sumCards.length > 2 ? 4 : 2} rowgap">${sumCards.join('')}</div>
+      ${picks.length ? `<div class="tw"><table><thead><tr><th>#</th><th>Creator</th><th>Langkah</th><th class="num">Konten/bln (setara)</th><th class="num">GMV/bln (setara)</th><th class="num">Target dorongan</th><th class="num">Kontribusi ke plan</th><th class="num">Kumulatif</th></tr></thead><tbody>${rowsH}</tbody></table></div>
+      <p class="note">Konten dan GMV "setara" = angka ${nm}${full ? '' : ` dikali ${dim}/${el} (diproyeksikan ke sebulan penuh)`}. Kontribusi ke plan = potensi × asumsi ${fk * 100}%. Kumulatif = porsi selisih yang tertutup sampai baris itu. Target dorongan dibatasi sampai level creator papan atas (persentil 75).${picks.length > SHOWN ? ` Ada ${num(picks.length - SHOWN)} creator lain dengan total kontribusi ${rpFull(sum(picks.slice(SHOWN), (c) => c.up))}.` : ''}</p>` : ''}
+      <div class="grid g2" style="margin-top:20px">
+        <div><h3>Jaga creator utama</h3><p class="cap">3 creator teratas menyumbang ${pc(top3Share)} dari GMV ${nm}${top3Share >= 0.4 ? ', konsentrasinya tinggi: kalau salah satu berhenti, target bulan depan ikut goyah.' : '.'}</p>
+          <ol class="mvl">${top3.map((c, i) => `<li><span class="no">${i + 1}</span><div class="mvn">${plink(c.u)}</div><b>${rp(total(c) * scale)}</b></li>`).join('')}</ol></div>
+        <div><h3>Kebutuhan creator aktif</h3><p class="cap">${needCreators ? `Dengan rata-rata ${rp(gmv * scale / berGmv)} per creator ber-GMV (sekarang ${num(berGmv)} creator), target ${nName} butuh ± ${num(needCreators)} creator ber-GMV.` : 'Belum bisa dihitung.'}</p>
+          ${cur.kpi.creator[0] ? `<p class="cap">Target akuisisi creator: ${num(cur.kpi.creator[0])}${cur.kpi.creator[1] == null ? '' : `, tercapai ${num(cur.kpi.creator[1])}`}.</p>` : ''}</div></div></section>`;
+    u.planChart = full ? null : { daily, el, dim, landAvg, landRecent, tG };
+    return land + plan;
+  }
+  function chartPlan(A) {
+    const el = $('#chPlan'), P = u.planChart;
+    if (!el || !window.Chart || !P) return;
+    const pts = P.daily ? P.daily.slice(0, P.el).map((v, k) => [k + 1, v]) : A.weeks.map((w) => [Math.min(w.to, P.el), w.gmv]);
+    let c = 0;
+    const act = [{ x: 0, y: 0 }, ...pts.map(([d, v]) => ({ x: d, y: (c += v) }))], last = act[act.length - 1];
+    const ds = [{ label: 'Realisasi kumulatif', data: act, borderColor: '#000', backgroundColor: '#000', borderWidth: 2.5, pointRadius: 0 },
+      { label: 'Proyeksi pace rata-rata', data: [last, { x: P.dim, y: P.landAvg }], borderColor: CH[1].hex, borderDash: [6, 4], borderWidth: 2, pointRadius: [0, 4] }];
+    if (P.landRecent != null) ds.push({ label: 'Proyeksi pace 7 hari terakhir', data: [last, { x: P.dim, y: P.landRecent }], borderColor: CH[2].hex, borderDash: [2, 4], borderWidth: 2, pointRadius: [0, 4] });
+    if (P.tG) ds.push({ label: 'Target bulan', data: [{ x: 0, y: P.tG }, { x: P.dim, y: P.tG }], borderColor: '#888', borderDash: [8, 4], borderWidth: 1.5, pointRadius: 0 });
+    u.charts.plan = new Chart(el, { type: 'line', data: { datasets: ds }, options: { maintainAspectRatio: false, interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      plugins: { legend: { display: true, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } }, tooltip: { callbacks: { title: (it) => `${num(it[0].parsed.x)} ${A.M}`, label: (x) => ` ${x.dataset.label}: ${rpFull(x.parsed.y)}` } } },
+      scales: { x: { type: 'linear', min: 0, max: P.dim, title: { display: true, text: `Tanggal (${A.M})` }, grid: { display: false }, ticks: { stepSize: 5 } }, y: { min: 0, grid: { color: '#eee' }, ticks: { callback: (v) => rp(v) } } } } });
+  }
+
   // ---------- Report bulanan (cetak / simpan PDF) ----------
   function reportHTML(A) {
     const { cur, el, gmv } = A, k = cur.kpi, per = A.full ? `${BULAN[cur.m]} ${cur.year}` : `1–${el} ${BULAN[cur.m]} ${cur.year}`;
@@ -394,13 +522,14 @@
     const top = `<div class="top"><div><h1>${CUSSONS ? '' : '<img class="brandlogo" src="logo-npure.png" alt="">'}${title}</h1><div class="when">${u.page === 'peta' ? 'Data kumulatif creator' : `${A.per} ${A.cur.year} · data sampai ${A.el} ${A.M}`}</div></div>
       <div class="topr">${u.page === 'peta' ? '' : monthChips()}<a class="btn ghost" href="#/report">Unduh report ${BLN[A.cur.m]} (PDF)</a></div></div>`;
     const warn = A.cur.broken && u.page !== 'peta' ? '<section class="card"><h2>Rincian per minggu belum tersedia</h2><p class="cap">Angka mingguan bulan ini sedang disiapkan.</p></section>' : '';
-    const body = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, kampanye: pageKampanye, peta: pagePeta }[u.page](A);
+    const body = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, kampanye: pageKampanye, peta: pagePeta, plan: pagePlan }[u.page](A);
     main.innerHTML = top + warn + body;
     print.innerHTML = reportHTML(A);
     document.title = `${title} · Affiliate ${BRAND}`;
     if (u.page === 'ringkasan') chartWeek(A);
     if (u.page === 'creator') chartDonut(A);
     if (u.page === 'peta') bindMap();
+    if (u.page === 'plan') chartPlan(A);
   }
   function route() {
     const p = location.hash.replace(/^#\/?/, '');
@@ -410,11 +539,13 @@
     window.scrollTo(0, 0);
   }
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-mi],[data-mm],[data-print],[data-goto],[data-back],[data-pick],[data-sort],[data-more],[data-cx],[data-tog]');
+    const t = e.target.closest('[data-mi],[data-mm],[data-print],[data-goto],[data-back],[data-pick],[data-sort],[data-more],[data-cx],[data-tog],[data-fk],[data-pc]');
     if (!t || !K) return;
     const d = t.dataset;
     if (d.mi != null) { u.mi = +d.mi; u.cx = null; u.cn = 25; return render(); }
     if (d.mm) { u.mapMode = d.mm; return render(); }
+    if (d.fk) { u.fk = +d.fk; return render(); }
+    if (d.pc != null) { u.cq = d.pc.toLowerCase(); u.cx = u.cq; u.cn = 25; location.hash = '#/creator'; return; }
     if (t.hasAttribute('data-print')) return window.print();
     if (d.goto) return document.getElementById(d.goto)?.scrollIntoView({ behavior: 'smooth' });
     if (t.hasAttribute('data-back')) { location.hash = '#/' + u.back; return; }
@@ -425,6 +556,8 @@
     if (d.cx) u.cx = u.cx === d.cx ? null : d.cx;
     redrawTable();
   });
+  // target bulan depan (Rp juta) di Proyeksi & Plan: hitung ulang saat selesai diketik
+  document.addEventListener('change', (e) => { if (e.target.id === 'ptgt' && K) { const v = Number(e.target.value); u.tgt = v > 0 ? v : 0; render(); } });
   document.addEventListener('input', (e) => { if (e.target.id === 'cq') { u.cq = e.target.value; u.cn = 25; redrawTable(); } });
 
   // ---------- login & sesi ----------

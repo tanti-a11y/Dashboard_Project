@@ -133,7 +133,9 @@ def month_out(mo, videos, lives, generated):
         g = [sum(slot(c[3], k * 3 + j) + slot(c[4], k * 3 + j) for k in range(5)) for j in range(3)]
         channels = [a + b for a, b in zip(channels, g)]
         posting += 1 if sum(c[5] or [0]) + sum(c[6] or [0]) > 0 else 0
-        creators.append([c[0], *(round(v) for v in g)])
+        # jumlah konten (video + live) per creator untuk halaman Proyeksi & Plan; None = rincian konten tidak terbaca
+        konten = None if c[5] is None and c[6] is None else round(sum(c[5] or [0]) + sum(c[6] or [0]))
+        creators.append([c[0], *(round(v) for v in g), konten])
 
     weeks = []
     for w in ([] if broken else mo.get('weeks', [])):
