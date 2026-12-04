@@ -150,6 +150,12 @@
   .tbar>i{display:block;height:100%;background:#000;border-radius:99px}
   .up{color:var(--up)} .down{color:var(--down)}
 
+  /* pilihan bahasa ID / EN (sama dengan dashboard internal) */
+  .langsw{display:inline-flex;border-radius:999px;background:rgba(255,255,255,.94);padding:3px;gap:2px;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+  .langsw button{border:0;background:none;border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;color:#333;min-height:30px}
+  .langsw button[aria-pressed="true"]{background:#000;color:#fff}
+  .lsw-side{margin-bottom:12px} .lsw-login{float:right}
+
   /* Proyeksi & Plan */
   .pform{display:flex;gap:16px 28px;align-items:flex-end;flex-wrap:wrap;margin:12px 0 10px;padding:14px;border-radius:12px;background:var(--bg)}
   .pform .k{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
@@ -305,7 +311,7 @@
 <body>
 <section class="login" id="login" hidden>
   <div class="lcard"><div class="lhead"><img src="logo-wei.png" alt="Warna Emas Indonesia"></div>
-    <div class="lbody"><img src="logo-npure.png" alt="NPURE" class="lbrand"><h1>Dashboard Affiliate NPURE</h1>
+    <div class="lbody"><div data-langsw class="lsw-login"></div><img src="logo-npure.png" alt="NPURE" class="lbrand"><h1>Dashboard Affiliate NPURE</h1>
       <p>Masuk dengan akun Google untuk melihat performa affiliate.</p><div id="gbtn"></div>
       <div class="lcode" id="lcode" hidden>
         <h2>Punya kode akses dari tim WEI?</h2>
@@ -319,7 +325,7 @@
   <aside class="side">
     <div><img src="logo-wei.png" alt="Warna Emas Indonesia"><div class="brandbox"><img src="logo-npure.png" alt="NPURE"></div><div class="sub">Affiliate NPURE</div></div>
     <nav class="nav" id="nav"></nav>
-    <div class="foot"><div id="who"></div><button class="out" id="invite" type="button" hidden>Buat kode</button> <button class="out" id="logout" type="button">Keluar</button><p>Sumber: laporan tim WEI, diperbarui otomatis.</p></div>
+    <div class="foot"><div data-langsw class="lsw-side"></div><div id="who"></div><button class="out" id="invite" type="button" hidden>Buat kode</button> <button class="out" id="logout" type="button">Keluar</button><p>Sumber: laporan tim WEI, diperbarui otomatis.</p></div>
   </aside>
   <main id="main"></main>
 </div>
