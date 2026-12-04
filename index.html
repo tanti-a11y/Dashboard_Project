@@ -282,6 +282,7 @@
   th{font-weight:700;white-space:nowrap}
   td.n,th.n{text-align:right}
   th button{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center}
+  .sorthint{opacity:.45;font-size:.9em} th button:hover .sorthint{opacity:1}
   th button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
   .rowbtn{all:unset;cursor:pointer;font-weight:700;display:inline-flex;gap:6px;align-items:center}
   .rowbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -2961,7 +2962,7 @@
     const head = ['Creator', ...COLS.map((c) => c[1])];
     S.dl = { name: `Konten_Creator_${B().name}_${R.a}_sd_${R.b}.xlsx`,
       rows: [head, ...rows.map((r) => [r.u, ...ks.map((k) => xl(k, r[k]))]), ['Total', ...ks.map((k) => xl(k, tot(k)))]] };
-    const th = (k, t, cls) => `<th class="${cls}" ${sk === k ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="k-${k}">${t}${sk === k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
+    const th = (k, t, cls) => `<th class="${cls}" ${sk === k ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="k-${k}">${t}${sk === k ? (dir > 0 ? ' ▲' : ' ▼') : '<span class="sorthint" aria-hidden="true">↕</span>'}</button></th>`;
     return `<section class="q" id="ktbl"><div class="qhead"><h2>Konten per creator${info(`Per creator di tanggal ${tag}: jumlah video SV, GMV SV, jumlah sesi live (LS) dan GMV LS (SC + TAP). Hanya creator yang punya video, live atau GMV SV/LS di periode ini. Unduhan berisi baris yang sama dengan tabel ini, mengikuti tanggal di filter atas.`)}</h2>
         <button type="button" class="chip" data-action="dl-konten">Unduh Excel (.xlsx)</button></div>
       <p class="cap">${esc(tag)} · ${int(rows.length)} creator</p>
@@ -5171,7 +5172,9 @@
     if (t.dataset.sort) {
       const { sp } = readState();
       const same = sp.get('sort') === t.dataset.sort;
-      return setParams({ sort: t.dataset.sort, dir: same && sp.get('dir') !== 'asc' ? 'asc' : 'desc', hal: null });
+      const r = setParams({ sort: t.dataset.sort, dir: same && sp.get('dir') !== 'asc' ? 'asc' : 'desc', hal: null });
+      if (t.dataset.sort.startsWith('k-')) { const kt = document.getElementById('ktbl'); if (kt) kt.scrollIntoView({ block: 'start' }); }
+      return r;
     }
     if (t.dataset.toggle) {
       const u = t.dataset.toggle;
