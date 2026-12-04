@@ -523,7 +523,7 @@
     }
     const title = PAGES.find((p) => p[0] === u.page)[1];
     const top = `<div class="top"><div><h1>${CUSSONS ? '' : '<img class="brandlogo" src="logo-npure.png" alt="">'}${title}</h1><div class="when">${u.page === 'peta' ? 'Data kumulatif creator' : `${A.per} ${A.cur.year} · data sampai ${A.el} ${A.M}`}</div></div>
-      <div class="topr">${u.page === 'peta' ? '' : monthChips()}<a class="btn ghost" href="#/report">Unduh report ${BLN[A.cur.m]} (PDF)</a></div></div>`;
+      <div class="topr">${u.page === 'peta' ? '' : monthChips()}<a class="btn ghost" href="#/report">Unduh report ${BLN[A.cur.m]} (PDF)</a>${langSwitch()}</div></div>`;
     const warn = A.cur.broken && u.page !== 'peta' ? '<section class="card"><h2>Rincian per minggu belum tersedia</h2><p class="cap">Angka mingguan bulan ini sedang disiapkan.</p></section>' : '';
     const body = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, kampanye: pageKampanye, peta: pagePeta, plan: pagePlan }[u.page](A);
     main.innerHTML = top + warn + body;
