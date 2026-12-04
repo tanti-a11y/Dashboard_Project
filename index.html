@@ -2987,6 +2987,15 @@
     chart(id, { type: 'line', data: { labels: dates.map((s) => String(+s.slice(8))), datasets: sets }, options: o });
   }
   // Konten dengan tanggal pilihan sendiri (kotak Tanggal + Pembanding): angka dari data harian. Kategori video hanya ada per minggu.
+  // "Creator dengan konten terbanyak": satuan ikut filter Tipe (user 4 Des 2026): SV / sesi LS, bukan "konten"
+  function topCap(jenis) {
+    return UI_EN ? `${jenis === 'sv' ? 'SV videos' : jenis === 'live' ? 'LS sessions' : 'SV videos + LS sessions'}, with their GMV.`
+      : `${jenis === 'sv' ? 'Video SV' : jenis === 'live' ? 'Sesi LS' : 'Video SV + sesi LS'}, beserta GMV-nya.`;
+  }
+  function topUnit(r, jenis) {
+    const ls = UI_EN ? 'LS session' + (r.live === 1 ? '' : 's') : 'sesi LS';
+    return jenis === 'sv' ? `${int(r.vid)} SV` : jenis === 'live' ? `${int(r.live)} ${ls}` : `${int(r.vid || 0)} SV · ${int(r.live || 0)} ${ls}`;
+  }
   function pageKontenRange(mo, i, w, sp, R) {
     const jenis = noLive() ? 'sv' : sp.get('jenis') || '', q = (sp.get('q') || '').toLowerCase().trim();
     const P = R.P, PR = R.PR, tag = rangeText(R.a, R.b), ptag = rangeText(R.pa, R.pb);
@@ -3011,9 +3020,9 @@
         ${legendHTML([jenis !== 'live' && ['--sv', 'Video SV'], jenis !== 'sv' && ['--ls', 'Sesi live'], PR && ['dash', 'Garis putus-putus = pembanding']].filter(Boolean))}
         <div class="chartbox"><canvas id="ch-content" role="img" aria-label="Jumlah video dan sesi live per hari"></canvas></div>
         <p class="cap">Video per kategori produk hanya ada per minggu: hapus pilihan tanggal (pilih bulan/minggu) untuk melihatnya.</p></section>
-      <section class="q"><h2>Creator dengan konten terbanyak</h2><p class="cap">${jenis === 'sv' ? 'Video SV' : jenis === 'live' ? 'Sesi live' : 'Video + live'}, beserta GMV-nya.</p>
+      <section class="q"><h2>Creator dengan konten terbanyak</h2><p class="cap">${topCap(jenis)}</p>
         ${topC.length ? `<ol class="rank">${topC.map((r) => `<li><span class="who"><a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a></span>
-          <span class="num">${int(r[key])} konten · ${rp(r.gmv)}</span></li>`).join('')}</ol>` : `<p class="muted">${topNA ? 'Rincian konten di sheet tidak terbaca atau tidak lengkap, jadi peringkat ini belum tersedia.' : 'Belum ada konten yang cocok.'}</p>`}</section>
+          <span class="num">${topUnit(r, jenis)} · ${rp(r.gmv)}</span></li>`).join('')}</ol>` : `<p class="muted">${topNA ? 'Rincian konten di sheet tidak terbaca atau tidak lengkap, jadi peringkat ini belum tersedia.' : 'Belum ada konten yang cocok.'}</p>`}</section>
       ${bestVideosHTML(R.a, R.b)}
       ${kontenTableHTML(R, jenis, sp)}`;
     const charts = () => contentDaily('ch-content', datesOf(R.a, R.b), daySeries(us(P), R.a, R.b, 'content'),
@@ -3065,9 +3074,9 @@
       <section class="q"><div class="cols c11">
         ${noVidCat() ? `<div><h2>Video per kategori produk</h2><p class="muted">${noCat() ? `Kategori produk tidak tersedia dari sumber ${esc(B().name)}.` : `Tab VIDEO BANK ${esc(B().name)} tidak berisi kategori produk per video. Kategori produk ada di halaman Produk.`}</p></div>` : `<div><h2>Video per kategori produk</h2><p class="cap">${esc(weeksLabel(mo, P.ws))}, dari tab VIDEO BANK.${q ? ` <b>Semua creator di roster</b>, tidak ikut pencarian "${esc(q)}".` : ''}</p>
           ${catList.length ? '<div class="chartbox tall"><canvas id="ch-vcat" role="img" aria-label="Jumlah video per kategori produk"></canvas></div>' : `<p class="muted">${mo._vidOK ? 'Belum ada video di periode ini.' : 'Rincian video di sheet tidak terbaca atau tidak lengkap, jadi belum tersedia.'}</p>`}</div>`}
-        <div><h2>Creator dengan konten terbanyak</h2><p class="cap">${jenis === 'sv' ? 'Video SV' : jenis === 'live' ? 'Sesi live' : 'Video + live'}, beserta GMV-nya.</p>
+        <div><h2>Creator dengan konten terbanyak</h2><p class="cap">${topCap(jenis)}</p>
           ${topC.length ? `<ol class="rank">${topC.map((r) => `<li><span class="who"><a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a></span>
-            <span class="num">${int(r[key])} konten · ${rp(r.gmv)}</span></li>`).join('')}</ol>` : `<p class="muted">${topNA ? 'Rincian konten di sheet tidak terbaca atau tidak lengkap, jadi peringkat ini belum tersedia.' : 'Belum ada konten yang cocok.'}</p>`}</div>
+            <span class="num">${topUnit(r, jenis)} · ${rp(r.gmv)}</span></li>`).join('')}</ol>` : `<p class="muted">${topNA ? 'Rincian konten di sheet tidak terbaca atau tidak lengkap, jadi peringkat ini belum tersedia.' : 'Belum ada konten yang cocok.'}</p>`}</div>
       </div></section>
       ${bestVideosHTML(...monthSpan(mo, w))}
       ${kontenTableHTML(creatorRange(mo, w, sp), jenis, sp)}`;
