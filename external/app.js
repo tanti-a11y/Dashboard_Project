@@ -24,8 +24,8 @@
   const rpFull = (x) => 'Rp' + num(Math.round(x || 0));
   function rp(x) {
     const a = Math.abs(x || 0), s = x < 0 ? '-' : '';
-    if (a >= 1e9) return `${s}Rp${num(a / 1e9, 2)}${LANG === 'en' ? ' bn' : ' M'}`;
-    if (a >= 1e6) return `${s}Rp${num(a / 1e6, 2)}${LANG === 'en' ? ' mn' : ' jt'}`;
+    if (a >= 1e9) return `${s}Rp${num(a / 1e9, 2)}${LANG === 'en' ? 'B' : ' M'}`;
+    if (a >= 1e6) return `${s}Rp${num(a / 1e6, 2)}${LANG === 'en' ? 'M' : ' jt'}`;
     if (a >= 1e3) return `${s}Rp${num(Math.round(a / 1e3))}${LANG === 'en' ? 'k' : ' rb'}`;
     return `${s}Rp${num(Math.round(a))}`;
   }
