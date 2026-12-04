@@ -242,7 +242,20 @@ def video_list(vals, cmap, gmv_by_vid=None, prod_by_vid=None):
             prod = prod or (out[vid][4] if vid in out else '')
             out[vid] = [f'{int(yr)}-{int(mon):02d}-{int(day):02d}', u, vid, round(g), prod]
     return list(out.values())
-CONTENT_LS = {'count': ('Count',), 'date': ('Date',), 'month': ('Month',), 'year': ('Year',)}
+CONTENT_LS = {'count': ('Count',), 'date': ('Date',), 'month': ('Month',), 'year': ('Year',), 'dur?': ('Duration',)}
+
+
+def live_minutes(v):
+    """durasi sesi live (kolom Duration): '0:32:00' / '1:05' / pecahan hari (0.0222) -> menit; lainnya 0"""
+    v = str(v).strip()
+    m = re.fullmatch(r'(\d{1,3}):(\d{2})(?::(\d{2}))?', v)
+    if m:
+        return int(m.group(1)) * 60 + int(m.group(2)) + int(m.group(3) or 0) / 60
+    try:
+        f = float(v.replace(',', '.'))
+    except ValueError:
+        return 0
+    return f * 1440 if 0 < f < 2 else 0
 
 
 def content_columns(rows, need):
@@ -328,7 +341,7 @@ def daily_block(gmv_rows, yr, mm, videos, lives, roster):
     gmv_rows: (username, sel tanggal, ls, sv, sl, product id, qty) dari tab transaksi bertanggal (Cussons: Gabungan TAP&SC
     = TAP + SC, NPURE: RAW DATA SC TAP). Konten hanya creator roster bulan itu (sama dengan hitungan per minggu).
     -> {'total': [[ls, sv, sl] per hari, termasuk baris tanpa username], 'creators': {u: [[hari, ls, sv, sl]]},
-        'content': {u: [[hari, video, live]]}, 'products': {pid: [[hari, gmv, qty]]} (baris tanpa PID tidak masuk, sama
+        'content': {u: [[hari, video, live, menit live]]}, 'products': {pid: [[hari, gmv, qty]]} (baris tanpa PID tidak masuk, sama
         dengan total produk bulanan), 'undated': GMV yang tanggalnya tidak terbaca / di luar bulan}"""
     dim = calendar.monthrange(yr, mm)[1]
     total = [[0.0, 0.0, 0.0] for _ in range(dim)]
@@ -352,12 +365,15 @@ def daily_block(gmv_rows, yr, mm, videos, lives, roster):
     per.pop('', None)  # baris tanpa username: ikut total harian, tidak punya creator
     content = {}
     for k, rows in ((0, videos), (1, lives)):
-        for y, m_, d, u, c, *_ in rows:
+        for y, m_, d, u, c, ex, *_ in rows:
             if (y, m_) == (yr, mm) and u in roster and 1 <= d <= dim and c:
-                content.setdefault(u, {}).setdefault(d, [0, 0])[k] += c
+                x = content.setdefault(u, {}).setdefault(d, [0, 0, 0])
+                x[k] += c
+                if k:  # durasi live (menit) di elemen ke-3
+                    x[2] += live_minutes(ex)
     return {'total': [[round(v) for v in t] for t in total],
             'creators': {u: [[d, *(round(v) for v in x)] for d, x in sorted(days.items())] for u, days in per.items()},
-            'content': {u: [[d, *x] for d, x in sorted(days.items())] for u, days in content.items()},
+            'content': {u: [[d, x[0], x[1], round(x[2])] for d, x in sorted(days.items())] for u, days in content.items()},
             'products': {k: [[d, round(x[0]), round(x[1])] for d, x in sorted(days.items())] for k, days in prod.items()},
             'undated': round(undated)}
 
@@ -525,7 +541,7 @@ def build(titles, batch, brand='cussons', aff=None):
     vbm, vb_err = content_columns(vb_head, CONTENT_VB)
     lsm, ls_err = content_columns(head[1], CONTENT_LS) if LS_TAB else (None, None)
     phasing, phasing_bad = phasing_targets(head[1]) if hansa else ({}, [])
-    vb_plan, ls_plan = content_plan(VB_TAB, vbm, ['pid', 'cat'] + VIDEO_KEYS), content_plan(LS_TAB, lsm, [])
+    vb_plan, ls_plan = content_plan(VB_TAB, vbm, ['pid', 'cat'] + VIDEO_KEYS), content_plan(LS_TAB, lsm, ['dur'])
     if hansa:
         vals = batch(ranges)
         tail = vb_batch([r for _, r in vb_plan]) if vb_plan else []
@@ -576,7 +592,7 @@ def build(titles, batch, brand='cussons', aff=None):
     # username dengan baris konten bertanggal error, per jenis -> rincian jenis itu untuk creator tsb tidak lengkap
     date_err = {1: set(), 2: set()}
     videos = content_read(VB_TAB, vbm, vbv, bad_dates[VB], 'pid', date_err[1])
-    lives = content_read(LS_TAB, lsm, lsv, bad_dates[LS], None, date_err[2])
+    lives = content_read(LS_TAB, lsm, lsv, bad_dates[LS], 'dur', date_err[2])
     date_warnings = [f'{len(v)} baris di tab "{t}" punya tanggal error dan tidak dihitung: '
                      f'{", ".join(v[:5])}{f" dan {len(v) - 5} lainnya" if len(v) > 5 else ""}; '
                      'status posting creator terkait ditandai belum diketahui.'
@@ -1060,7 +1076,7 @@ def build_npure(titles, batch, doc_title, brand='npure'):
     vb_head, ls_head, raw = v1[2 * len(order):]
     vbm, vb_err = content_columns(vb_head, CONTENT_VB)
     lsm, ls_err = content_columns(ls_head, CONTENT_LS)
-    vb_plan, ls_plan = content_plan(NP_VB, vbm, VIDEO_KEYS), content_plan(NP_LS, lsm, [])
+    vb_plan, ls_plan = content_plan(NP_VB, vbm, VIDEO_KEYS), content_plan(NP_LS, lsm, ['dur'])
 
     # tahap 2: baris total + header + sub-header (tanpa baris creator)
     hdr = {}
@@ -1099,7 +1115,7 @@ def build_npure(titles, batch, doc_title, brand='npure'):
     bad_dates = {NP_VB: [], NP_LS: []}
     date_err = {1: set(), 2: set()}
     videos = content_read(NP_VB, vbm, vbv, bad_dates[NP_VB], None, date_err[1])
-    lives = content_read(NP_LS, lsm, lsv, bad_dates[NP_LS], None, date_err[2])
+    lives = content_read(NP_LS, lsm, lsv, bad_dates[NP_LS], 'dur', date_err[2])
     date_warnings = [f'{len(v)} baris di tab "{t}" punya tanggal error dan tidak dihitung: '
                      f'{", ".join(v[:5])}{f" dan {len(v) - 5} lainnya" if len(v) > 5 else ""}; '
                      'status posting creator terkait ditandai belum diketahui.'

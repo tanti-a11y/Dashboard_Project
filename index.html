@@ -1154,21 +1154,21 @@
     }
     const roster = new Map();
     for (const m of ms) for (const c of m._c) { const k = c.u.toLowerCase(), o = roster.get(k); roster.set(k, { u: c.u, c, err: (o ? o.err : 0) | (c.err || 0) }); }
-    const tot = new Map(), get = (u) => { if (!tot.has(u)) tot.set(u, { ls: 0, sv: 0, sl: 0, vid: 0, live: 0, days: 0 }); return tot.get(u); };
+    const tot = new Map(), get = (u) => { if (!tot.has(u)) tot.set(u, { ls: 0, sv: 0, sl: 0, vid: 0, live: 0, dur: 0, days: 0 }); return tot.get(u); };
     let noUser = 0;
     for (const m of ms) {
       const d0 = m.key === a.slice(0, 7) ? +a.slice(8) : 1, d1 = m.key === b.slice(0, 7) ? +b.slice(8) : m._dim;
       for (const [u, days] of m._dG) for (const [d, v] of days) if (d >= d0 && d <= d1) { const t = get(u); t.ls += v[0]; t.sv += v[1]; t.sl += v[2]; if (v[0] || v[1] || v[2]) t.days++; }
-      for (const [u, days] of m._dC) for (const [d, v] of days) if (d >= d0 && d <= d1) { const t = get(u); t.vid += v[0]; t.live += v[1]; }
+      for (const [u, days] of m._dC) for (const [d, v] of days) if (d >= d0 && d <= d1) { const t = get(u); t.vid += v[0]; t.live += v[1]; t.dur += v[2] || 0; }
       for (let d = d0; d <= d1; d++) { const t = m._dTot[d - 1]; if (t) noUser += t[0] + t[1] + t[2]; }
     }
     const vOKm = ms.every((m) => srcKnown(m, 'sv')), lOKm = ms.every((m) => srcKnown(m, 'live'));
     const row = (k, info, extra) => {
-      const t = tot.get(k) || { ls: 0, sv: 0, sl: 0, vid: 0, live: 0, days: 0 }, gmv = t.ls + t.sv + t.sl, konten = t.vid + t.live;
+      const t = tot.get(k) || { ls: 0, sv: 0, sl: 0, vid: 0, live: 0, dur: 0, days: 0 }, gmv = t.ls + t.sv + t.sl, konten = t.vid + t.live;
       const vOK = vOKm && !(info.err & ERR_BIT.sv), lOK = lOKm && !(info.err & ERR_BIT.live);
       const status = konten > 0 ? (gmv > 0 ? 'post-gmv' : 'tanpa-gmv') : !(vOK && lOK) ? 'tak-tahu' : gmv > 0 ? 'gmv-tanpa-posting' : 'belum';
       const main = gmv > 0 ? ['ls', 'sv', 'sl'][[t.ls, t.sv, t.sl].indexOf(Math.max(t.ls, t.sv, t.sl))] : '';
-      return { c: info.c, u: info.u, ls: t.ls, sv: t.sv, sl: t.sl, gmv, vid: vOK ? t.vid : null, live: lOK ? t.live : null, konten, status, main, days: t.days, extra };
+      return { c: info.c, u: info.u, ls: t.ls, sv: t.sv, sl: t.sl, gmv, vid: vOK ? t.vid : null, live: lOK ? t.live : null, dur: lOK ? t.dur : null, konten, status, main, days: t.days, extra };
     };
     const rows = [...roster].map(([k, info]) => row(k, info, false));
     const extra = [...tot.keys()].filter((k) => !roster.has(k)).map((k) => row(k, { u: k, c: null, err: 0 }, true)).filter((r) => r.gmv);
@@ -1588,11 +1588,18 @@
 
   // ---------- tabel performa konten (Ringkasan & Konten) ----------
   // Capaian periode dan progres bulanan dipisah supaya tidak ada dua persen yang bercampur.
+  // rata-rata per creator yang punya konten jenis itu (user 4 Des 2026)
+  function perCreator(rows, k, label) {
+    const n = rows.filter((r) => r[k] > 0).length;
+    const v = nf1.format(sum(rows.map((r) => r[k] || 0)) / n);
+    return n ? `<div class="cap">${UI_EN ? (k === 'vid' ? 'SV' : 'LS sessions') : label} / creator: <b>${v}</b> (${int(n)} creator${UI_EN && n > 1 ? 's' : ''})</div>` : '';
+  }
   function contentTable(mo, w, P, rows) {
     const per = w ? 'W' + w : mo._complete ? 'bulan' : 's.d. W' + mo._last;
     const frac = w ? dayFrac(mo, [w]) : (mo._complete ? 1 : dayFrac(mo, P.ws));
     const monthFrac = mo._complete ? 1 : dayFrac(mo, weeksOf(mo, 0));
     const tr = ([label, real, monthReal, target, kind, ck]) => {
+      const pc = real == null ? '' : perCreator(P.rows, ck === 'sv' ? 'vid' : 'live', ck === 'sv' ? 'SV' : 'Sesi LS');
       if (real == null) {
         return `<tr><th scope="row">${label}</th><td class="big" data-label="Realisasi ${per}">-</td>
           <td colspan="2" data-label="Status"><span class="muted">Rincian di sheet tidak terbaca, jadi belum tersedia (bukan berarti 0)</span></td></tr>`;
@@ -1606,7 +1613,7 @@
         ? `<div class="row"><span>${int(monthReal)} / ${int(target)}</span><b>${pct(monthReal / target)}</b></div>
            ${progressSm(monthReal / target, contentMark(mo, ck, monthFrac))}`
         : '<span class="muted">-</span>';
-      return `<tr><th scope="row">${label}</th><td class="big" data-label="Realisasi ${per}">${int(real)}</td>
+      return `<tr><th scope="row">${label}</th><td class="big" data-label="Realisasi ${per}">${int(real)}${pc}</td>
         <td data-label="Capaian target ${per}">${cap}</td><td class="prog" data-label="Progres target bulanan">${prog}</td></tr>`;
     };
     return `<div class="tablewrap"><table class="ctable"><caption class="sr">Performa konten</caption>
@@ -2933,25 +2940,35 @@
   }
   // tabel "Konten per creator" di dasar halaman Konten (user 2 Nov 2026): Creator, jumlah SV, GMV SV, jumlah LS, GMV LS untuk
   // rentang tanggal yang sedang dipilih; tombol unduh memakai baris yang sama persis. Tidak ikut pencarian username.
-  function kontenTableHTML(R) {
+  const hm = (m) => (m == null ? '-' : `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`);  // menit -> j:mm
+  function kontenTableHTML(R, jenis = '', sp = new URLSearchParams()) {
     S.dl = null;
     if (!R || !R.P) return `<section class="q"><h2>Konten per creator</h2><p class="muted">Bulan ini belum punya data harian, jadi tabel per creator per tanggal (dan unduhannya) belum tersedia.</p></section>`;
     const P = R.P, tag = rangeText(R.a, R.b);
-    const rows = [...P.rows, ...P.extra].filter((r) => r.vid || r.live || r.sv || r.ls).sort((a, b) => (b.sv + b.ls) - (a.sv + a.ls) || a.u.localeCompare(b.u));
+    // kolom ikut filter Tipe (user 4 Des 2026): SV -> kolom SV saja, Live -> kolom LS + durasi, Semua -> semuanya
+    // tanpa live (Hansaplast): kolom jumlah & durasi LS dibuang, GMV LS tetap
+    const nl = noLive();
+    const COLS = [['vid', 'Jumlah SV', 'sv'], ['sv', 'GMV SV', 'sv'], ['live', 'Jumlah LS', 'ls'], ['dur', 'Durasi LS (jam:menit)', 'ls'], ['ls', 'GMV LS', 'ls']]
+      .filter(([k, , g]) => !(nl && (k === 'live' || k === 'dur')) && (jenis === 'sv' ? g === 'sv' : jenis === 'live' ? g === 'ls' : true));
+    const ks = COLS.map((c) => c[0]);
+    const rows = [...P.rows, ...P.extra].filter((r) => ks.some((k) => r[k]));
+    const sk0 = (sp.get('sort') || '').replace(/^k-/, ''), sk = sk0 === 'u' || ks.includes(sk0) ? sk0 : '', dir = sp.get('dir') === 'asc' ? 1 : -1;
+    rows.sort((a, b) => (sk === 'u' ? dir * a.u.localeCompare(b.u) : sk ? dir * ((a[sk] ?? -1) - (b[sk] ?? -1))
+      : ks.reduce((t, k) => t + (k === 'sv' || k === 'ls' ? (b[k] || 0) - (a[k] || 0) : 0), 0)) || a.u.localeCompare(b.u));
     const tot = (k) => sum(rows.map((r) => r[k] || 0));
-    const num = (v) => (v == null ? '-' : int(v));
-    // tanpa live (Hansaplast): kolom Jumlah LS dibuang dari tabel & unduhan, GMV LS tetap
-    const nl = noLive(), keep = (a) => (nl ? a.filter((_, k) => k !== 3) : a);
-    const head = keep(['Creator', 'Jumlah SV', 'GMV SV', 'Jumlah LS', 'GMV LS']);
+    const cell = (k, v) => (k === 'sv' || k === 'ls' ? rpFull(v) : k === 'dur' ? hm(v) : v == null ? '-' : int(v));
+    const xl = (k, v) => (k === 'sv' || k === 'ls' ? Math.round(v) : k === 'dur' ? hm(v) : v);
+    const head = ['Creator', ...COLS.map((c) => c[1])];
     S.dl = { name: `Konten_Creator_${B().name}_${R.a}_sd_${R.b}.xlsx`,
-      rows: [head, ...rows.map((r) => keep([r.u, r.vid, Math.round(r.sv), r.live, Math.round(r.ls)])), keep(['Total', tot('vid'), Math.round(tot('sv')), tot('live'), Math.round(tot('ls'))])] };
+      rows: [head, ...rows.map((r) => [r.u, ...ks.map((k) => xl(k, r[k]))]), ['Total', ...ks.map((k) => xl(k, tot(k)))]] };
+    const th = (k, t, cls) => `<th class="${cls}" ${sk === k ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="k-${k}">${t}${sk === k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
     return `<section class="q" id="ktbl"><div class="qhead"><h2>Konten per creator${info(`Per creator di tanggal ${tag}: jumlah video SV, GMV SV, jumlah sesi live (LS) dan GMV LS (SC + TAP). Hanya creator yang punya video, live atau GMV SV/LS di periode ini. Unduhan berisi baris yang sama dengan tabel ini, mengikuti tanggal di filter atas.`)}</h2>
         <button type="button" class="chip" data-action="dl-konten">Unduh Excel (.xlsx)</button></div>
       <p class="cap">${esc(tag)} · ${int(rows.length)} creator</p>
       ${rows.length ? `<div class="tablewrap" style="max-height:520px;overflow:auto"><table><caption class="sr">Konten per creator</caption>
-        <thead><tr><th>Creator</th>${head.slice(1).map((t) => `<th class="n">${t}</th>`).join('')}</tr></thead>
-        <tbody>${rows.map((r) => `<tr><td>${esc(r.u)}</td><td class="n">${num(r.vid)}</td><td class="n">${rpFull(r.sv)}</td>${nl ? '' : `<td class="n">${num(r.live)}</td>`}<td class="n">${rpFull(r.ls)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><th>Total</th><th class="n">${int(tot('vid'))}</th><th class="n">${rpFull(tot('sv'))}</th>${nl ? '' : `<th class="n">${int(tot('live'))}</th>`}<th class="n">${rpFull(tot('ls'))}</th></tr></tfoot></table></div>`
+        <thead><tr>${th('u', 'Creator', '')}${COLS.map(([k, t]) => th(k, t, 'n')).join('')}</tr></thead>
+        <tbody>${rows.map((r) => `<tr><td>${esc(r.u)}</td>${ks.map((k) => `<td class="n">${cell(k, r[k])}</td>`).join('')}</tr>`).join('')}</tbody>
+        <tfoot><tr><th>Total</th>${ks.map((k) => `<th class="n">${cell(k, tot(k))}</th>`).join('')}</tr></tfoot></table></div>`
         : '<p class="muted">Tidak ada konten atau GMV SV/LS di periode ini.</p>'}</section>`;
   }
   // grafik konten per hari: video SV & sesi live, garis putus-putus = periode pembanding (per hari ke-n)
@@ -2978,7 +2995,7 @@
       : `vs ${esc(ptag)} ${old ? delta(cur, old) : '<span class="muted">(pembanding 0)</span>'}`);
     const kbox = (kind, label, real, pReal, target) => (real == null
       ? `<div class="kbox"><div class="k">${label}</div><div class="v muted">-</div><div class="ksub">Rincian ${kind === 'sv' ? 'video' : 'sesi live'} di sheet tidak terbaca, jadi angkanya belum tersedia (bukan berarti 0).</div></div>`
-      : `<div class="kbox"><div class="k">${label}</div><div class="v">${int(real)}</div><div class="cmp">${vs(real, pReal, !PR || pReal != null)}</div>
+      : `<div class="kbox"><div class="k">${label}</div><div class="v">${int(real)}</div>${perCreator(P.rows, kind === 'sv' ? 'vid' : 'live', kind === 'sv' ? 'SV' : 'Sesi LS')}<div class="cmp">${vs(real, pReal, !PR || pReal != null)}</div>
         <div class="kst">${target ? `${statusTag(real / target, false)} <span>${pct(real / target)} dari target periode (estimasi)</span>` : '<span class="muted">Belum ada target</span>'}</div></div>`);
     const boxes = [jenis !== 'live' && kbox('sv', 'Video SV', P.vid, PR && PR.vid, proTarget(R, 'sv')), jenis !== 'sv' && kbox('live', 'Sesi live', P.live, PR && PR.live, proTarget(R, 'ls'))].filter(Boolean).join('');
     const us = (RR) => [...RR.rows, ...RR.extra].filter((r) => !q || r.u.toLowerCase().includes(q)).map((r) => r.u.toLowerCase());
@@ -2997,7 +3014,7 @@
         ${topC.length ? `<ol class="rank">${topC.map((r) => `<li><span class="who"><a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a></span>
           <span class="num">${int(r[key])} konten · ${rp(r.gmv)}</span></li>`).join('')}</ol>` : `<p class="muted">${topNA ? 'Rincian konten di sheet tidak terbaca atau tidak lengkap, jadi peringkat ini belum tersedia.' : 'Belum ada konten yang cocok.'}</p>`}</section>
       ${bestVideosHTML(R.a, R.b)}
-      ${kontenTableHTML(R)}`;
+      ${kontenTableHTML(R, jenis, sp)}`;
     const charts = () => contentDaily('ch-content', datesOf(R.a, R.b), daySeries(us(P), R.a, R.b, 'content'),
       PR ? { dates: datesOf(R.pa, R.pb), rows: daySeries(us(PR), R.pa, R.pb, 'content') } : null, jenis);
     return [html, charts];
@@ -3052,7 +3069,7 @@
             <span class="num">${int(r[key])} konten · ${rp(r.gmv)}</span></li>`).join('')}</ol>` : `<p class="muted">${topNA ? 'Rincian konten di sheet tidak terbaca atau tidak lengkap, jadi peringkat ini belum tersedia.' : 'Belum ada konten yang cocok.'}</p>`}</div>
       </div></section>
       ${bestVideosHTML(...monthSpan(mo, w))}
-      ${kontenTableHTML(creatorRange(mo, w, sp))}`;
+      ${kontenTableHTML(creatorRange(mo, w, sp), jenis, sp)}`;
 
     const charts = () => {
       const o = baseOptions(int);
@@ -4141,7 +4158,7 @@
     'Channel dan sumber mana yang naik atau turun?': 'Which channels and sources went up or down?', 'Creator: siapa yang menarik, siapa yang menahan?': 'Creators: who is driving, who is holding back?',
     'Minggu mana yang meleset?': 'Which weeks missed?', 'Progres bulan': 'Month progress', 'Progres target bulanan': 'Monthly target progress', 'Status target': 'Target status',
     'Ringkasan otomatis': 'Automatic summary', 'Kembali ke Ringkasan': 'Back to Summary', '← Kembali ke Ringkasan': '← Back to Summary',
-    'Jumlah': 'Count', 'Jumlah SV': 'SV count', 'Jumlah LS': 'LS count', 'Jumlah video': 'Videos', 'Jumlah live': 'Live sessions', 'Jumlah terjual': 'Units sold',
+    'Jumlah': 'Count', 'Jumlah SV': 'SV count', 'Jumlah LS': 'LS count', 'Durasi LS (jam:menit)': 'LS duration (h:mm)', 'Jumlah video': 'Videos', 'Jumlah live': 'Live sessions', 'Jumlah terjual': 'Units sold',
     'Diupload': 'Uploaded', 'GMV video': 'Video GMV', 'Tidak terjual': 'Not sold', 'Tanpa kategori': 'Uncategorized', 'Hapus filter kategori': 'Clear category filter',
     'Unduh Excel (.xlsx)': 'Download Excel (.xlsx)', 'Sebelumnya': 'Previous', 'Berikutnya': 'Next', 'Menu': 'Menu', 'Rincian': 'Details',
     'Posting & ada GMV': 'Posting & has GMV', 'Posting, belum ada GMV': 'Posting, no GMV yet', 'Ada GMV tanpa posting': 'GMV without posting',
