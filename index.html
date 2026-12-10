@@ -677,6 +677,17 @@
   .ctbl td{vertical-align:middle;padding-top:12px;padding-bottom:12px} .ctbl .gmvv{font-weight:600}
   .ctbl .up{color:#15803d} .ctbl .down{color:#b91c1c}
   .mix{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--line);min-width:120px} .mix i{display:block;height:100%}
+  .mvbox .mvhead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}
+  .mvbox h2 small{font-weight:400;font-size:14px} .mvcount{font-size:15px}
+  .mvbox .up{color:#3f7d20} .mvbox .down{color:#b3261e}
+  .mvsplit{display:flex;height:8px;border-radius:6px;overflow:hidden;background:var(--line);margin:10px 0 18px}
+  .mvsplit i{display:block;height:100%} .mvsplit i.up{background:#5f9a2a} .mvsplit i.down{background:#e0463c} .mvsplit i.flat{background:var(--muted)}
+  .mv2{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+  .mv2 li{display:grid;grid-template-columns:28px 1fr 110px 110px;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .mv2 .no{color:var(--muted)} .mv2 .who a{color:var(--ink);text-decoration:none} .mv2 .who small{display:block;color:var(--muted);font-size:13px}
+  .mv2 .bar i{display:block;height:8px;border-radius:5px} .mv2 .bar i.up{background:#8fbf55} .mv2 .bar i.down{background:#ee9590}
+  .mv2 .val{text-align:right;font-size:16px}
+  @media (max-width:600px){.mv2 li{grid-template-columns:24px 1fr 90px} .mv2 .bar{display:none}}
 </style>
 </head>
 <body>
@@ -2592,14 +2603,19 @@
     const mvItem = (x, val, sub) => `<li><span class="who"><a href="${hrefFor('creator', { q: x.u })}" title="${esc(x.u)}">${esc(x.u)}</a>${x.inRoster ? '' : ' <span class="muted">(tidak di roster bulan ini)</span>'}
       ${sub ? `<small class="mvsub">${sub}</small>` : ''}</span><span class="num">${val}</span></li>`;
     const mvN = S.open.has('mv:10') ? 10 : 5;  // 5 teratas per daftar; tombol "Tampilkan 10" (state halaman, sama seperti rincian creator)
-    const mvList = (arr, val, sub) => (arr.length ? `<ol class="rank mv">${arr.slice(0, mvN).map((x) => mvItem(x, val(x), sub && sub(x))).join('')}</ol>` : '<p class="muted">Tidak ada.</p>');
+    // tampilan baru naik/turun (user 10 Des 2026): bar sepanjang selisih, warna hijau = naik, merah = turun
+    const mvMax = (arr) => Math.max(1, ...arr.slice(0, mvN).map((x) => Math.abs(x.diff)));
+    const mvList = (arr, val, sub, up) => (arr.length ? `<ol class="mv2">${arr.slice(0, mvN).map((x, k) => `<li><span class="no">${k + 1}</span>
+      <span class="who"><a href="${hrefFor('creator', { q: x.u })}" title="${esc(x.u)}">${esc(x.u)}</a>${x.inRoster ? '' : ' <span class="muted">(tidak di roster)</span>'}${sub ? `<small>${sub(x)}</small>` : ''}</span>
+      <span class="bar"><i class="${up ? 'up' : 'down'}" style="width:${Math.abs(x.diff) / mvMax(arr) * 100}%"></i></span><span class="val ${up ? 'up' : 'down'}">${val(x)}</span></li>`).join('')}</ol>` : '<p class="muted">Tidak ada.</p>');
     const span = (x) => `${rp(x.old)} &rarr; ${rp(x.cur)}`;
     // kolom Baru pindah ke papan creator baru, kolom Berhenti dihapus (user 21 Okt)
-    const movesHTML = `<section class="q"><h2>Creator naik/turun${info('Dibanding periode pembanding. Creator yang baru ber-GMV (pembanding Rp0) ada di papan "Creator baru ber-GMV" di atas.')}</h2>
-      ${!mv ? `<p class="muted">${esc(whyNoMv)}</p>` : `<p class="cap">${mv.cap}</p>
-        <div class="mvstats">${[['Naik', mv.naik.length], ['Turun', mv.turun.length], ['Tetap', mv.tetap]].map(([t, n]) => `<div><b>${int(n)}</b><span>${t}</span></div>`).join('')}</div>
-        <div class="mvgrid c2"><div><h3>Naik paling banyak</h3>${mvList(mv.naik, (x) => `+${rp(x.diff)}`, span)}</div>
-          <div><h3>Turun paling banyak</h3>${mvList(mv.turun, (x) => `-${rp(-x.diff)}`, span)}</div></div>
+    const mvTot = mv ? mv.naik.length + mv.turun.length + mv.tetap : 0;
+    const movesHTML = `<section class="q mvbox"><div class="mvhead"><h2>Creator naik/turun${info('Dibanding periode pembanding. Creator yang baru ber-GMV (pembanding Rp0) ada di papan "Creator baru ber-GMV" di atas.')}${mv ? ` <small class="muted">${mv.cap}</small>` : ''}</h2>
+      ${mv ? `<span class="mvcount"><span class="up">${int(mv.naik.length)} Naik</span> · <span class="down">${int(mv.turun.length)} Turun</span> · <span class="muted">${int(mv.tetap)} Tetap</span></span>` : ''}</div>
+      ${!mv ? `<p class="muted">${esc(whyNoMv)}</p>` : `<div class="mvsplit">${mvTot ? `<i class="up" style="width:${mv.naik.length / mvTot * 100}%"></i><i class="flat" style="width:${mv.tetap / mvTot * 100}%"></i><i class="down" style="width:${mv.turun.length / mvTot * 100}%"></i>` : ''}</div>
+        <div class="mvgrid c2"><div><h3 class="up">Naik paling banyak</h3>${mvList(mv.naik, (x) => `+${rp(x.diff)}`, span, true)}</div>
+          <div><h3 class="down">Turun paling banyak</h3>${mvList(mv.turun, (x) => `-${rp(-x.diff)}`, span, false)}</div></div>
         ${[mv.naik, mv.turun].some((a) => a.length > 5) ? `<div class="mvmore"><button type="button" class="chip" data-toggle="mv:10" aria-expanded="${mvN === 10}">${mvN === 10 ? 'Tampilkan 5 teratas' : 'Tampilkan 10 teratas'}</button></div>` : ''}`}
     </section>`;
     const board = mv ? boardHTML(mv.baru, R, R ? `${esc(per)} vs ${esc(perP)} · ada GMV di periode ini, Rp0 di pembanding` : mv.cap) : '';
