@@ -3140,6 +3140,7 @@
       b.n++; b.gmv += r.gmv; b.ls += r.ls; b.sv += r.sv; b.sl += r.sl; if (r.gmv > 0) b.act++;
     }
     const rows = [...by.values()].sort((a, b) => mVal(b) - mVal(a) || b.n - a.n);
+    S.petaLast = { rows, unk, P, per, metric, mo, by };
     const mapped = P.rows.length - unk.n, outside = sum(rows.filter((p) => !PETA_JAWA.includes(p.name)).map((p) => p.n));
     const noList = unk.n ? `${int(unk.n)} creator (GMV ${rp(unk.gmv)}) belum terpetakan: username tidak ada di tab Kreator List atau alamatnya tidak terbaca.` : 'Semua creator periode ini terpetakan.';
     const g = S.geo, scale = demoScale(rows.map(mVal)), row = (n) => by.get(n) || blank(n);
@@ -3165,11 +3166,83 @@
       <p class="cap">${esc(noList)}</p></section>
       <section class="q"><div class="peta-dl"><h2 style="margin:0">Sebaran creator per provinsi · ${esc(per)}</h2>
         <div class="chips" role="group" aria-label="Ukuran">${Object.entries(PETA_UKUR).map(([k, [t]]) => `<button type="button" class="chip" data-set="ukur" data-val="${k}" aria-pressed="${k === metric}">${t}</button>`).join('')}</div></div>
-        <p class="cap">Makin gelap = makin banyak ${esc(mLabel.toLowerCase())}. Ikut filter bulan, minggu dan tanggal di atas. Alamat tidak ditampilkan.</p>${map}</section>
+        <p class="cap">Makin gelap = makin banyak ${esc(mLabel.toLowerCase())}. Ikut filter bulan, minggu dan tanggal di atas. Alamat tidak ditampilkan.</p>
+        ${g && !g.error ? '<div class="peta-dl"><button type="button" class="chip" data-cpeta-dl>Unduh gambar (PNG HD)</button><span class="cap">Peta + angka per provinsi, siap ditempel ke PPT.</span><span id="cpeta-dl-note" class="cap" role="status"></span></div>' : ''}${map}</section>
       <section class="q"><h2>Per provinsi</h2><p class="cap">Urut ${esc(mLabel.toLowerCase())} · ${esc(per)}</p><div class="tw"><table><thead><tr><th class="n">#</th><th>Provinsi</th><th class="n">Creator</th><th class="n">Ber-GMV</th><th class="n">LS</th><th class="n">SV</th><th class="n">SL</th><th class="n">GMV</th><th class="n">% GMV</th></tr></thead><tbody>
         ${rows.map((p, k) => tr(p, k + 1)).join('')}${unk.n ? tr(unk, '–') : ''}</tbody>
         <tfoot><tr><td></td><th scope="row">Total</th><td class="n">${int(P.rows.length)}</td><td class="n">${int(P.berGmv)}</td><td class="n">${rp(sum(P.rows.map((r) => r.ls)))}</td><td class="n">${rp(sum(P.rows.map((r) => r.sv)))}</td><td class="n">${rp(sum(P.rows.map((r) => r.sl)))}</td><td class="n">${rpFull(P.gmv)}</td><td class="n">${P.gmv ? '100%' : '–'}</td></tr></tfoot></table></div></section>`;
   }
+
+  // gambar PNG HD Peta Creator: peta + angka di tiap provinsi + perbesaran Jawa + tabel provinsi (siap PPT, user 10 Des 2026)
+  function petaImage() {
+    const g = S.geo, L = S.petaLast, [label, val, fmt] = PETA_UKUR[L.metric], row = (n) => L.by.get(n) || { n: 0, act: 0, gmv: 0 };
+    const scale = demoScale(L.rows.map(val));
+    const W = 1920, H = 1660, K = 2, cv = document.createElement('canvas');
+    cv.width = W * K; cv.height = H * K;
+    const c = cv.getContext('2d'); c.scale(K, K);
+    const accent = css('--chart') || '#000000', rgb = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+    const fill = (pc) => (pc == null ? '#e4e4e7' : rgb.some(isNaN) ? accent : `rgb(${rgb.map((v) => Math.round(255 + (v - 255) * pc / 100)).join(',')})`);
+    const text = (t, x, y, size, { bold = false, color = '#000000', align = 'left', halo = false, max } = {}) => {
+      c.font = `${bold ? '700 ' : ''}${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`; c.textAlign = align; c.textBaseline = 'alphabetic';
+      if (halo) { c.lineJoin = 'round'; c.lineWidth = size / 3.5; c.strokeStyle = '#ffffff'; c.strokeText(t, x, y, max); }
+      c.fillStyle = color; c.fillText(t, x, y, max);
+    };
+    const box = (x, y, w, h) => { c.fillStyle = '#ffffff'; c.strokeStyle = '#e4e4e7'; c.lineWidth = 1; c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h); };
+    const num = (v) => (L.metric ? rp(v) : int(v));
+    const draw = (ox, oy, k, vx, vy, labelIf, size) => {
+      for (const p of g.provinces) {
+        c.save(); c.translate(ox, oy); c.scale(k, k); c.translate(-vx, -vy);
+        const path = new Path2D(p.d);
+        c.fillStyle = fill(scale.shadeOf(val(row(p.n)))); c.fill(path, 'evenodd');
+        c.strokeStyle = '#6b6b6b'; c.lineWidth = 0.7 / k; c.stroke(path); c.restore();
+      }
+      for (const p of g.provinces) if (labelIf(p) && val(row(p.n)) > 0) text(num(val(row(p.n))), ox + (p.c[0] - vx) * k, oy + (p.c[1] - vy) * k + size / 3, size, { bold: true, align: 'center', halo: true });
+    };
+    c.fillStyle = '#f4f4f5'; c.fillRect(0, 0, W, H);
+    c.fillStyle = accent; c.fillRect(0, 0, W, 112);
+    text(trText(`Creator Map ${B().name}`), 40, 55, 38, { bold: true, color: '#ffffff' });
+    text(`${trText(label)} ${trText('per provinsi')} · ${L.mo.label} · ${L.per}`, 40, 92, 22, { color: '#ffffff' });
+    const mapped = L.P.rows.length - L.unk.n, outside = sum(L.rows.filter((p) => !PETA_JAWA.includes(p.name)).map((p) => p.n));
+    const tiles = [['Total creator', int(L.P.rows.length), `${int(L.P.berGmv)} ber-GMV`], ['Total GMV', rpFull(L.P.gmv), L.per],
+      ['Creator terpetakan', int(mapped), `${L.rows.length} / 38 provinsi`], ['Di luar Pulau Jawa', int(outside), `${pct(mapped ? outside / mapped : null)} dari terpetakan`]];
+    const tw = (W - 80 - 3 * 16) / 4;
+    tiles.forEach(([a, b, sub], k) => { const x = 40 + k * (tw + 16); box(x, 132, tw, 110); text(trText(a), x + 20, 166, 20, { color: '#52525b' }); text(b, x + 20, 206, 34, { bold: true, max: tw - 40 }); text(trText(sub), x + 20, 232, 16, { color: '#71717a', max: tw - 40 }); });
+    box(40, 262, W - 80, 720);
+    const k1 = (W - 120) / g.viewBox[2];
+    draw(60, 282, k1, g.viewBox[0], g.viewBox[1], (p) => !PETA_JAWA.includes(p.n), 18);
+    let lx = 60; text(trText(label) + ':', lx, 962, 17, { color: '#52525b' }); lx += 120;
+    for (const b of scale.bins) { c.fillStyle = b.color.startsWith('color-mix') ? fill(scale.shadeOf(b.from)) : b.color; c.fillRect(lx, 948, 22, 16); const t = b.from === b.to ? fmt(b.from) : `${fmt(b.from)} – ${fmt(b.to)}`; text(t, lx + 28, 962, 16); c.font = '16px Helvetica, Arial, sans-serif'; lx += 40 + c.measureText(t).width; }
+    const j = g.jawa, jw = 820, k2 = jw / j[2], jh = j[3] * k2;
+    box(40, 1002, jw + 40, jh + 70); text(trText('Perbesaran Pulau Jawa'), 60, 1034, 20, { bold: true });
+    c.save(); c.beginPath(); c.rect(60, 1050, jw, jh); c.clip(); draw(60, 1050, k2, j[0], j[1], (p) => PETA_JAWA.includes(p.n), 20); c.restore();
+    const tx = 40 + jw + 60, tW = W - 40 - tx, list = [...L.rows, ...(L.unk.n ? [{ ...L.unk, name: 'Belum terbaca' }] : [])];
+    box(tx, 1002, tW, H - 1022);
+    text(`${trText('Per provinsi')} (${trText('urut')} ${trText(label).toLowerCase()})`, tx + 20, 1034, 20, { bold: true });
+    const per = Math.ceil(list.length / 2), colW = (tW - 40) / 2, rh = Math.min(28, (H - 1100) / Math.max(per, 1));
+    for (let col = 0; col < 2; col++) {
+      const x = tx + 20 + col * colW, y0 = 1064;
+      text(trText('Provinsi'), x, y0, 15, { bold: true, color: '#52525b' }); text('Creator', x + colW - 170, y0, 15, { bold: true, color: '#52525b', align: 'right' }); text('GMV', x + colW - 14, y0, 15, { bold: true, color: '#52525b', align: 'right' });
+      list.slice(col * per, (col + 1) * per).forEach((p, k) => { const y = y0 + (k + 1) * rh; const n = col * per + k + 1;
+        text(`${p.name === 'Belum terbaca' ? '–' : n}. ${trText(p.name)}`, x, y, 15, { max: colW - 260 }); text(int(p.n), x + colW - 170, y, 15, { align: 'right' }); text(rp(p.gmv), x + colW - 14, y, 15, { align: 'right' }); });
+    }
+    text(`${trText('Sumber')}: Kreator List · ${trText('Batas provinsi')}: Indonesia GeoJSON (38 Provinces), CC BY 4.0`, W - 40, H - 8, 13, { color: '#71717a', align: 'right' });
+    return cv;
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('[data-cpeta-dl]');
+    if (!t || t.disabled || !S.petaLast || !S.geo || S.geo.error) return;
+    const note = $('#cpeta-dl-note'), fail = () => { if (note) note.textContent = trText('Gambar gagal dibuat. Coba lagi atau pakai browser lain.'); t.disabled = false; };
+    t.disabled = true;
+    try {
+      petaImage().toBlob((blob) => {
+        if (!blob) return fail();
+        const a = document.createElement('a'), L = S.petaLast;
+        a.href = URL.createObjectURL(blob);
+        a.download = `Creator_Map_${B().name}_${L.mo.key}_${String(L.per).replace(/[^\w-]+/g, '_')}_${L.metric || 'creator'}.png`;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); t.disabled = false;
+      }, 'image/png');
+    } catch (err) { console.error(err); fail(); }
+  });
   document.addEventListener('mouseover', (e) => {
     const t = e.target.closest && e.target.closest('path[data-cprov]'), info = $('#cpeta-info');
     if (!t || !info) return;
@@ -4533,7 +4606,9 @@
   });
   // terjemahan halaman Demografi
   Object.assign(EN, {
-    'Demografi': 'Demographics', 'Demografi Creator': 'Creator Demographics', 'Data kumulatif, tidak mengikuti filter bulan': 'Cumulative data, not affected by the month filter',
+    'Demografi': 'Demographics', 'Peta Creator': 'Creator Map', 'Unduh gambar (PNG HD)': 'Download image (HD PNG)', 'Peta + angka per provinsi, siap ditempel ke PPT.': 'Map + figures per province, ready for PPT.',
+    'Jumlah creator': 'Number of creators', 'Total GMV': 'Total GMV', 'Creator terpetakan': 'Mapped creators', 'Di luar Pulau Jawa': 'Outside Java', 'Per provinsi': 'By province', 'Belum terbaca': 'Not read yet', 'urut': 'sorted by', 'Sumber': 'Source', 'Batas provinsi': 'Province boundaries', 'Ber-GMV': 'With GMV',
+'Demografi Creator': 'Creator Demographics', 'Data kumulatif, tidak mengikuti filter bulan': 'Cumulative data, not affected by the month filter',
     'Hanya Status Produk Delivered': 'Delivered product status only', 'Semua creator di Creator Performance': 'All creators in Creator Performance', 'username unik Creator Performance': 'unique usernames in Creator Performance',
     'Warna peta': 'Map colour', 'Semua creator': 'All creators', 'Total creator': 'Total creators', 'username unik, SV + LS': 'unique usernames, SV + LS',
     'Provinsi terjangkau': 'Provinces reached', 'Provinsi terbanyak': 'Top province', 'Peta sebaran creator': 'Creator distribution map',
