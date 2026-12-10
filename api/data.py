@@ -492,6 +492,35 @@ def phasing_targets(rows):
     return out, broken
 
 
+def blood_phasing(rows):
+    """Target bulanan Blood dari tab PHASING (user 10 Des 2026): blok vertikal "CREATOR TARGET" / "SV TARGET " / "LS TARGET " /
+    "GMV TARGET " di kolom B; baris header bulan ("Okt 26", "Nov 26", ...) di baris judul itu atau baris sesudahnya, angka di
+    baris sesudah header. -> {(tahun, bulan): {'creator', 'sv', 'ls', 'gmv'}} (0 / kosong = belum ada target)"""
+    keys = {'creator': 'creator', 'sv': 'sv', 'ls': 'ls', 'gmv': 'gmv'}
+    out = {}
+    def month_of(v):
+        m = re.fullmatch(r"([a-z]+)\.?\s*'?(\d{2}|\d{4})", ' '.join(str(v).split()).lower())
+        if not m or m.group(1) not in NPURE_MONTHS:
+            return None
+        y = int(m.group(2))
+        return (y + 2000 if y < 100 else y, NPURE_MONTHS[m.group(1)])
+    for i, r in enumerate(rows):
+        title = ' '.join(str(cell(r, 1)).split()).lower()
+        m = re.fullmatch(r'(creator|sv|ls|gmv) target', title)
+        if not m:
+            continue
+        for h in (i, i + 1):
+            head = cell(rows, h) or []
+            cols = {j: month_of(v) for j, v in enumerate(head) if j >= 2 and month_of(v)}
+            if cols:
+                vals = cell(rows, h + 1) or []
+                for j, ym in cols.items():
+                    n = parse_num(cell(vals, j))
+                    out.setdefault(ym, {})[keys[m.group(1)]] = n if n else None
+                break
+    return out
+
+
 def build(titles, batch, brand='cussons', aff=None):
     """aff = (titles, batch) spreadsheet kedua (Hansaplast: VIDEO BANK & PHASING), selain itu None"""
     hansa = brand == 'hansaplast'
@@ -874,7 +903,7 @@ NP_VB, NP_LS, NP_RAW = 'VIDEO BANK', 'Live Streaming', 'RAW DATA SC & TAP'  # ta
 NP_CFG = {'npure': {'raw': 'RAW DATA SC & TAP', 'raw_row': 2,
                     'demo': {'sv': {'tab': '[Kumulatif] Creator List SV NPURE', 'content': 'SOW', 'gmv': 'GMV'},
                              'ls': {'tab': '[Kumulatif] Creator List LS NPURE', 'content': 'Live Streaming', 'gmv': 'GMV LS'}}},
-          'blood': {'raw': 'RAW TAP SC', 'raw_row': 1, 'prov': True},  # prov: Peta Creator dari tab Kreator List
+          'blood': {'raw': 'RAW TAP SC', 'raw_row': 1, 'prov': True, 'phasing': True},  # prov: Peta Creator dari tab Kreator List
           # Ouji: tab creator "Performa Creator (<Bulan>)", judul sheet tanpa tahun (-> year); tab VIDEO BANK (header "Creator Username"
           # di baris 91, GMV & Product ada), tab Live Streaming kosong (tanpa sesi live), tanpa kategori video
           'ouji': {'raw': 'RAW TAP SC', 'raw_row': 1, 'cp_re': r'Performa Creator \((\w+)\)', 'year': 2026}}
@@ -1040,6 +1069,14 @@ def product_rows_out(products, weekly):
 
 def build_npure(titles, batch, doc_title, brand='npure'):
     cfg = NP_CFG[brand]
+    phasing = {}
+    if cfg.get('phasing') and 'PHASING' in [t.strip() for t in titles]:
+        try:
+            tab = next(t for t in titles if t.strip() == 'PHASING')
+            phasing = blood_phasing(batch([f'{quote(tab)}!A1:Z80'])[0])
+        except Exception:  # noqa: BLE001
+            print('[phasing] error', file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
     NP_RAW, raw_row = cfg['raw'], cfg['raw_row']  # menimpa nama modul hanya di fungsi ini
     yr_m = re.search(r'\b(20\d\d)\b', doc_title or '')
     if yr_m:
@@ -1214,6 +1251,9 @@ def build_npure(titles, batch, doc_title, brand='npure'):
         cut_m = next((mt for r in (perf[:3] if perf_ok else []) for v in r[:3]
                       if (mt := re.search(r'cut\s*off\s*[:\-]?\s*(.+)', str(v), re.I))), None)
         cutoff = cut_m.group(1).strip() if cut_m else None
+        for k, v in phasing.get((yr, mm), {}).items():  # Blood: target bulanan dari tab PHASING (user 10 Des 2026)
+            if v:
+                target[k] = v
 
         # ---- kalender minggu: tab Performance (keputusan owner), dibandingkan dengan label Creator Performance ----
         perf_labels = [cell(cell(perf, g_i + 1), k) for k in WEEK_COLS] if g_i is not None else []
