@@ -2528,7 +2528,8 @@
     // Active = punya GMV atau konten di periode ini; New = belum pernah ada di roster bulan-bulan sebelumnya (user 10 Des 2026)
     const seen = new Set(S.data.months.slice(0, i).flatMap((m) => (m._c || []).map((c) => c.u.toLowerCase())));
     for (const r of P.rows) { r.aktif = r.gmv > 0 || r.konten > 0; r.baru = !seen.has(r.u.toLowerCase()); }
-    const seg = sp.get('seg') || '', segMatch = (r) => !seg || (seg === 'aktif' ? r.aktif : seg === 'nonaktif' ? !r.aktif : seg === 'new' ? r.baru : !r.baru);
+    const seg = sp.get('seg') || '', seg2 = sp.get('seg2') || '';
+    const segMatch = (r) => (!seg || (seg === 'aktif' ? r.aktif : seg === 'nonaktif' ? !r.aktif : true)) && (!seg2 || (seg2 === 'new' ? r.baru : !r.baru));
     const nAkt = P.rows.filter((r) => r.aktif).length, nNew = P.rows.filter((r) => r.baru).length;
     let rows = P.rows.filter((r) => statusMatch(status, r) && segMatch(r) && (!ch || r.main === ch) && (!q || r.u.toLowerCase().includes(q)));
     rows.sort((a, b) => {
@@ -2585,7 +2586,8 @@
     const topChips = Object.entries(TOP_LABEL).map(([k, t]) =>
       `<button type="button" class="chip" data-set="top" data-val="${k}" aria-pressed="${topKey === k}">${t}</button>`).join('');
     // arti status = teks saat kursor diarahkan (bagian "Arti status" dihapus, user 21 Okt)
-    const statBtn = (v, n, t) => `<button type="button" class="stat" data-set="status" data-val="${v}" aria-pressed="${status === v}"${STATUS_HELP[v] ? ` title="${esc(STATUS_HELP[v])}"` : ''}><b>${int(n)}</b><span>${t}</span></button>`;
+    // kartu atas hanya angka; penyaring ada di atas tabel creator (user 10 Des 2026)
+    const statBtn = (v, n, t) => `<div class="stat static"${STATUS_HELP[v] ? ` title="${esc(STATUS_HELP[v])}"` : ''}><b>${int(n)}</b><span>${t}</span></div>`;
     const withOld = !!oldMap;
     const cols = [['u', 'Creator', ''], ['status', 'Status', ''],
       ['gmv', withOld ? `Bulan ini<small>${esc(per)}</small>` : 'GMV', 'n'], ...(withOld ? [['old', `Bulan lalu<small>${esc(perP)}</small>`, 'n'], ['', 'Perubahan', 'n']] : []),
@@ -2654,7 +2656,7 @@
         ['nonaktif', P.rows.length - nAkt, L2('Creator non-active', 'Non-active creators'), L2('Tidak punya GMV dan tidak punya konten di periode ini.', 'No GMV and no content in this period.')],
         ['new', nNew, 'New', L2('Belum pernah ada di roster bulan-bulan sebelumnya.', 'Not in any earlier month roster.')],
         ['existing', P.rows.length - nNew, 'Existing', L2('Sudah ada di roster bulan sebelumnya.', 'Already in an earlier month roster.')],
-      ].map(([v, n, t, h]) => `<button type="button" class="stat" data-set="seg" data-val="${seg === v ? '' : v}" aria-pressed="${seg === v}" title="${esc(h)}"><b>${int(n)}</b><span>${t}</span></button>`).join('')}</div>
+      ].map(([v, n, t, h]) => `<div class="stat static" title="${esc(h)}"><b>${int(n)}</b><span>${t}</span></div>`).join('')}</div>
       ${sc.html}
       ${donut}
       ${board}
@@ -2665,6 +2667,14 @@
       ${movesHTML}
       <section class="q" id="ctbl"><h2>${int(rows.length)} creator${status ? ' · ' + STATUS_LABEL[status] : ''}${info(R ? `GMV per creator dari tab ${R.P.ms.map((m) => m.dailySource).filter(Boolean).join(', ')} (SC + TAP), dijumlah di tanggal terpilih. Bulan lalu = periode pembanding. % GMV = GMV creator dibagi total GMV semua creator di periode ini. Klik nama creator untuk grafik dan tabel hariannya.`
           : 'GMV dari tab Creator Performance (SC + TAP). % GMV = GMV creator dibagi total GMV semua creator di periode ini. Klik nama creator untuk rincian per minggu.')}</h2>
+        <div class="frow" style="margin:8px 0 12px;gap:8px 16px;flex-wrap:wrap">
+          <div class="fgroup"><span class="flabel">Status</span><div class="chips" role="group" aria-label="Status">${[['', 'Semua', P.rows.length], ...[...STATUS_KEYS, ...(P.takTahu ? ['tak-tahu'] : [])].map((k) => [k, STATUS_LABEL[k], { 'post-gmv': P.postGmv, 'tanpa-gmv': P.tanpaGmv, 'gmv-tanpa-posting': P.gmvNoPost, belum: P.belum, 'tak-tahu': P.takTahu }[k]])]
+            .map(([v, t, n]) => `<button type="button" class="chip" data-set="status" data-val="${v}" aria-pressed="${status === v}"${STATUS_HELP[v] ? ` title="${esc(STATUS_HELP[v])}"` : ''}>${t} (${int(n)})</button>`).join('')}</div></div>
+          <div class="fgroup"><span class="flabel">${L2('Aktivitas', 'Activity')}</span><div class="chips" role="group">${[['', L2('Semua', 'All')], ['aktif', 'Active'], ['nonaktif', 'Non-active']]
+            .map(([v, t]) => `<button type="button" class="chip" data-set="seg" data-val="${v}" aria-pressed="${(seg === 'aktif' || seg === 'nonaktif' ? seg : '') === v}">${t}</button>`).join('')}</div></div>
+          <div class="fgroup"><span class="flabel">New / Existing</span><div class="chips" role="group">${[['', L2('Semua', 'All')], ['new', 'New'], ['existing', 'Existing']]
+            .map(([v, t]) => `<button type="button" class="chip" data-set="seg2" data-val="${v}" aria-pressed="${seg2 === v}">${t}</button>`).join('')}</div></div>
+        </div>
         ${q ? `<p class="cap">Hasil pencarian "${esc(sp.get('q').trim())}" · <button type="button" class="chip" data-set="q" data-val="">Tampilkan semua creator</button></p>` : ''}
         ${rows.length ? `<div class="tablewrap"><table><caption class="sr">Daftar creator</caption><thead>${th}</thead><tbody>${body}</tbody></table></div>
         ${withOld ? `<p class="cap tkey"><span>${dot('now')}Periode ini (${esc(per)})</span><span>${dot('prev')}Bulan lalu (${esc(perP)})</span><span>Di kolom LS, SV, SL, Video dan Live: kiri = periode ini, kanan = bulan lalu.</span></p>` : ''}
