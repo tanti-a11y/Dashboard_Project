@@ -743,6 +743,7 @@
     konten: 'Konten',
     plan: 'Proyeksi & Plan',
     demografi: 'Demografi',
+    peta: 'Peta Creator',
     report: 'Report',
   };
   const ROUTES = { ...PAGES, rincian: 'Rincian target' };  // rincian tidak tampil di sidebar
@@ -1252,7 +1253,7 @@
   // rentang untuk kotak tanggal di filter: Creator selalu per tanggal; Ringkasan/Produk menunjukkan rentang tampilan lamanya
   // sampai pengguna memilih tanggal sendiri
   function filterSpan(mo, i, w, page, sp) {
-    if (page === 'creator' || isCustom(sp)) return creatorRange(mo, w, sp);
+    if (page === 'creator' || page === 'peta' || isCustom(sp)) return creatorRange(mo, w, sp);
     return defaultSpan(mo, i, w, page);
   }
   // grafik garis GMV per hari (LS, SV, SL, Total; opsional garis putus-putus total pembanding, disejajarkan per hari ke-n)
@@ -1406,7 +1407,7 @@
 
   // ---------- kerangka ----------
   function renderChrome(state) {
-    $('#nav').innerHTML = Object.entries(PAGES).filter(([k]) => k !== 'demografi' || (S.data && S.data.demografi) || state.page === k).map(([k, v]) =>
+    $('#nav').innerHTML = Object.entries(PAGES).filter(([k]) => (k !== 'demografi' || (S.data && S.data.demografi) || state.page === k) && (k !== 'peta' || (S.data && S.data.creatorProv) || state.page === k)).map(([k, v]) =>
       `<li><a href="${hrefFor(k)}" ${k === state.page || (k === 'ringkasan' && state.page === 'rincian') ? 'aria-current="page"' : ''}>${v}</a></li>`).join('');
     const label = userLabel();
     $('#uname').textContent = label;
@@ -1446,7 +1447,7 @@
       const pk = mo._pWeeks.find((x) => x.n === w);
       return `Minggu ${w} · ${pk.from}–${pk.to} ${bln} (kalender produk)${mo._pDone(pk) ? '' : ' · masih berjalan'}`;
     }
-    if (page === 'creator') {
+    if (page === 'creator' || page === 'peta') {
       const R = creatorRange(mo, w, readState().sp);
       if (R) return `Tanggal ${rangeText(R.a, R.b)} · pembanding ${rangeText(R.pa, R.pb)}`;
     }
@@ -1465,7 +1466,7 @@
     const months = S.data.months.map((m) =>
       `<button type="button" class="chip" data-set="bulan" data-val="${m.key}" aria-pressed="${m.key === mo.key}" aria-label="${esc(m.label)}">${esc(m.short)}</button>`).join('');
     // tanggal pilihan sendiri (Ringkasan, Creator, Produk, Konten): tidak ada chip minggu yang aktif (rentangnya bukan minggu)
-    const withDates = ['creator', 'ringkasan', 'produk', 'konten', 'report'].includes(state.page);
+    const withDates = ['creator', 'peta', 'ringkasan', 'produk', 'konten', 'report'].includes(state.page);
     const custom = withDates && isCustom(state.sp);
     const weeks = [{ n: 0 }, ...(state.page === 'produk' && mo._pWeeks.length ? mo._pWeeks : mo.weeks)].map((x) =>
       `<button type="button" class="chip" data-set="minggu" data-val="${x.n}" aria-pressed="${!custom && x.n === w}" ${weekDisabled ? 'disabled' : ''}
@@ -3115,8 +3116,67 @@
     S.geoLoading = true;
     fetch('peta-indonesia.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then((g) => { S.geo = g; }, () => { S.geo = { error: true }; })
-      .then(() => { S.geoLoading = false; if (S.data && readState().page === 'demografi') render(); });
+      .then(() => { S.geoLoading = false; if (S.data && ['demografi', 'peta'].includes(readState().page)) render(); });
   }
+
+  // ---------- Peta Creator (Blood internal, user 10 Des 2026) ----------
+  // Provinsi per username dari tab "Kreator List" (S.data.creatorProv, tanpa alamat). Angka dihitung dari baris creator
+  // periode terpilih (bulan / minggu / tanggal) yang SAMA dengan halaman Creator, jadi jumlah creator & GMV selalu cocok.
+  const PETA_UKUR = { '': ['Jumlah creator', (p) => p.n, (v) => `${int(v)} creator`], gmv: ['GMV', (p) => p.gmv, (v) => rp(v)] };
+  const PETA_JAWA = ['Banten', 'DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur'];
+  function pagePeta(mo, i, w, sp) {
+    loadGeo();
+    const R = creatorRange(mo, w, sp);
+    const P = R ? R.P : periodSummary(mo, w);
+    const per = R ? rangeText(R.a, R.b) : w ? weekByN(mo, w).label : (mo._complete ? 'sebulan' : 's.d. W' + mo._last);
+    const prov = (S.data.creatorProv && S.data.creatorProv.prov) || {};
+    const metric = PETA_UKUR[sp.get('ukur')] ? sp.get('ukur') : '';
+    const [mLabel, mVal, mFmt] = PETA_UKUR[metric];
+    const blank = (name) => ({ name, n: 0, act: 0, gmv: 0, ls: 0, sv: 0, sl: 0 });
+    const by = new Map(), unk = blank('Provinsi belum terbaca');
+    for (const r of P.rows) {
+      const name = prov[r.u.toLowerCase().replace(/^@/, '')];
+      const b = name ? (by.get(name) || by.set(name, blank(name)).get(name)) : unk;
+      b.n++; b.gmv += r.gmv; b.ls += r.ls; b.sv += r.sv; b.sl += r.sl; if (r.gmv > 0) b.act++;
+    }
+    const rows = [...by.values()].sort((a, b) => mVal(b) - mVal(a) || b.n - a.n);
+    const mapped = P.rows.length - unk.n, outside = sum(rows.filter((p) => !PETA_JAWA.includes(p.name)).map((p) => p.n));
+    const noList = unk.n ? `${int(unk.n)} creator (GMV ${rp(unk.gmv)}) belum terpetakan: username tidak ada di tab Kreator List atau alamatnya tidak terbaca.` : 'Semua creator periode ini terpetakan.';
+    const g = S.geo, scale = demoScale(rows.map(mVal)), row = (n) => by.get(n) || blank(n);
+    const tip = (n) => { const p = row(n); return `${n}: ${int(p.n)} creator · ${int(p.act)} ber-GMV · GMV ${rp(p.gmv)}`; };
+    const paths = g && !g.error ? g.provinces.map((x) => `<path d="${x.d}" fill="${scale.color(mVal(row(x.n)))}" data-cprov="${esc(x.n)}"><title>${esc(tip(x.n))}</title></path>`).join('') : '';
+    const labels = g && !g.error ? g.provinces.filter((x) => JAWA_LABEL[x.n]).map((x) => `<text x="${x.c[0]}" y="${x.c[1]}"><tspan class="nm">${esc(JAWA_LABEL[x.n])}</tspan><tspan x="${x.c[0]}" dy="1.2em">${metric ? rp(mVal(row(x.n))) : int(mVal(row(x.n)))}</tspan></text>`).join('') : '';
+    const map = !g ? '<p class="muted">Memuat peta…</p><div class="loadbar"></div>'
+      : g.error ? '<p class="muted">Peta gagal dimuat. Muat ulang halaman; tabel di bawah tetap lengkap.</p>'
+      : `<div class="legend peta-legend"><span class="flabel">${esc(mLabel)} per provinsi</span><span><i style="background:var(--line)"></i>Belum ada</span>${
+        scale.bins.map((b) => `<span><i style="background:${b.color}"></i>${esc(b.from === b.to ? mFmt(b.from) : `${mFmt(b.from)} – ${mFmt(b.to)}`)}</span>`).join('')}</div>
+        <svg class="peta" viewBox="${g.viewBox.join(' ')}" role="img" aria-label="Peta Indonesia, ${esc(mLabel)} creator per provinsi">${paths}</svg>
+        <div id="cpeta-info" class="peta-info" aria-live="polite"><span class="muted">Arahkan kursor atau ketuk provinsi untuk melihat angkanya.</span></div>
+        <h3>Perbesaran Pulau Jawa</h3>
+        <svg class="peta peta-jawa" viewBox="${g.jawa.join(' ')}" role="img" aria-label="Perbesaran peta Pulau Jawa">${paths}${labels}</svg>
+        <p class="cap">Batas provinsi: <a href="https://github.com/denyherianto/indonesia-geojson-topojson-maps-with-38-provinces" target="_blank" rel="noopener noreferrer">Indonesia GeoJSON &amp; TopoJSON Maps (38 Provinces)</a>, lisensi <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, disederhanakan.</p>`;
+    const stat = (k, v, sub) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="cap">${sub}</div></div>`;
+    const tr = (p, k) => `<tr><td class="n">${k}</td><th scope="row">${esc(p.name)}</th><td class="n">${int(p.n)}</td><td class="n">${int(p.act)}</td><td class="n">${rp(p.ls)}</td><td class="n">${rp(p.sv)}</td><td class="n">${rp(p.sl)}</td><td class="n">${rpFull(p.gmv)}</td><td class="n">${pct(P.gmv ? p.gmv / P.gmv : null)}</td></tr>`;
+    return `${warningBanner(mo)}<section class="q"><div class="peta-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
+      ${stat('Total creator', int(P.rows.length), `${esc(per)} · sama dengan halaman Creator`)}
+      ${stat('Total GMV', rp(P.gmv), `${int(P.berGmv)} creator ber-GMV`)}
+      ${stat('Creator terpetakan', int(mapped), `${int(rows.length)} provinsi dari 38`)}
+      ${stat('Di luar Pulau Jawa', int(outside), `${pct(mapped ? outside / mapped : null)} dari creator terpetakan`)}</div>
+      <p class="cap">${esc(noList)}</p></section>
+      <section class="q"><div class="peta-dl"><h2 style="margin:0">Sebaran creator per provinsi · ${esc(per)}</h2>
+        <div class="chips" role="group" aria-label="Ukuran">${Object.entries(PETA_UKUR).map(([k, [t]]) => `<button type="button" class="chip" data-set="ukur" data-val="${k}" aria-pressed="${k === metric}">${t}</button>`).join('')}</div></div>
+        <p class="cap">Makin gelap = makin banyak ${esc(mLabel.toLowerCase())}. Ikut filter bulan, minggu dan tanggal di atas. Alamat tidak ditampilkan.</p>${map}</section>
+      <section class="q"><h2>Per provinsi</h2><p class="cap">Urut ${esc(mLabel.toLowerCase())} · ${esc(per)}</p><div class="tw"><table><thead><tr><th class="n">#</th><th>Provinsi</th><th class="n">Creator</th><th class="n">Ber-GMV</th><th class="n">LS</th><th class="n">SV</th><th class="n">SL</th><th class="n">GMV</th><th class="n">% GMV</th></tr></thead><tbody>
+        ${rows.map((p, k) => tr(p, k + 1)).join('')}${unk.n ? tr(unk, '–') : ''}</tbody>
+        <tfoot><tr><td></td><th scope="row">Total</th><td class="n">${int(P.rows.length)}</td><td class="n">${int(P.berGmv)}</td><td class="n">${rp(sum(P.rows.map((r) => r.ls)))}</td><td class="n">${rp(sum(P.rows.map((r) => r.sv)))}</td><td class="n">${rp(sum(P.rows.map((r) => r.sl)))}</td><td class="n">${rpFull(P.gmv)}</td><td class="n">${P.gmv ? '100%' : '–'}</td></tr></tfoot></table></div></section>`;
+  }
+  document.addEventListener('mouseover', (e) => {
+    const t = e.target.closest && e.target.closest('path[data-cprov]'), info = $('#cpeta-info');
+    if (!t || !info) return;
+    info.textContent = t.querySelector('title').textContent;
+    for (const el of document.querySelectorAll('path[data-cprov]')) el.classList.toggle('on', el.dataset.cprov === t.dataset.cprov);
+  });
+  document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('path[data-cprov]'); if (t && $('#cpeta-info')) $('#cpeta-info').textContent = t.querySelector('title').textContent; });
   const demoRow = (name) => (S.data.demografi.provinces.find((p) => p.name === name) || { name, ...DEMO_ZERO });
   function demoInfo(name) {
     if (!name) return '<span class="muted">Arahkan kursor atau ketuk provinsi di peta untuk melihat rinciannya.</span>';
@@ -4719,7 +4779,7 @@
     if (!(act && act.type === 'date' && act.closest('#filters'))) renderFilters(state, mo, i);
     for (const c of Object.values(S.charts)) c.destroy();
     S.charts = {};
-    const fn = { ringkasan: pageRingkasan, creator: pageCreator, produk: pageProduk, konten: pageKonten, plan: pagePlan, rincian: pageRincian, report: pageReport }[state.page];
+    const fn = { ringkasan: pageRingkasan, creator: pageCreator, peta: pagePeta, produk: pageProduk, konten: pageKonten, plan: pagePlan, rincian: pageRincian, report: pageReport }[state.page];
     const out = mo._broken && state.page !== 'produk' ? brokenMonth(mo)
       : w && mo._na.includes(w) && state.page !== 'produk' ? naWeek(mo, w) : fn(mo, i, w, state.sp);
     const [html, charts] = Array.isArray(out) ? out : [out, null];

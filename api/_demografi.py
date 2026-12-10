@@ -249,3 +249,62 @@ def build_roster(months, titles, batch, quote):
                                                   key=lambda p: (-p['creators'], p['name'])),
             'unknown': {**rounded(unknown), 'emptyAddress': empty, 'rows': {}}, 'totals': rounded(totals),
             'sources': {'alamat': tab}, 'skipped': {}, 'duplicates': 0, 'warnings': []}
+
+
+# ---------- Peta Creator internal Blood (user 10 Des 2026) ----------
+# Tab "Kreator List <bulan>" (header "Username tiktok", "Alamat lengkap"). Hasil: {username: provinsi | None}; teks alamat
+# tidak pernah keluar dari server. Angka creator & GMV dihitung di browser dari baris creator periode terpilih, jadi sama
+# dengan halaman Creator saat filter bulan/minggu/tanggal diubah.
+LIST_RX = re.compile(r'^\s*kreator list', re.I)
+
+
+def _city_province(text):
+    import _kota
+    t = str(text).lower()
+    cands = re.findall(r'(?:kab(?:upaten)?\.?|kota)\s*(?:[:=]\s*)?((?:kab(?:upaten)?\.?\s+|kota\s+)?[a-z .]{3,40}?)(?=[,\n\r]|$)', t)
+    lab = re.findall(r'(?im)^[ \t]*(?:kab(?:upaten)?\s*/\s*kota|kota\s*/\s*kab(?:upaten)?|kota|kabupaten)[ \t]*[:=][ \t]*(.*)$', t)
+    for c in lab + cands:
+        words = re.sub(r'[^a-z ]', ' ', c).split()
+        for drop in range(min(3, len(words))):
+            w = words[:len(words) - drop]
+            if not w:
+                break
+            s = ''.join(w)
+            for pre in ('kota', 'kabupaten', 'kab'):
+                if s.startswith(pre) and len(s) > len(pre):
+                    b = s[len(pre):]
+                    hit = _kota.FULL.get(('kabupaten' if pre == 'kab' else pre) + b) or _kota.BASE.get(b)
+                    if hit:
+                        return hit
+            hit = _kota.FULL.get('kabupaten' + s) or _kota.FULL.get('kota' + s) or _kota.BASE.get(s)
+            if hit:
+                return hit
+    return None
+
+
+def creator_provinces(titles, batch, quote):
+    """-> {'prov': {username: provinsi|None}, 'tabs': [...]} atau None kalau tab daftar creator tidak ada."""
+    tabs = [t for t in titles if LIST_RX.match(t)]
+    if not tabs:
+        return None
+    out, used = {}, []
+    for tab, rows in zip(tabs, batch([f'{quote(t)}!A1:Z4000' for t in tabs])):
+        h = next((i for i, r in enumerate(rows[:20]) if any('username' in norm_head(v) for v in r)), None)
+        if h is None:
+            continue
+        head = [norm_head(v) for v in rows[h]]
+        ui = next(i for i, v in enumerate(head) if 'username' in v)
+        ai = next((i for i, v in enumerate(head) if v.startswith('alamat')), None)
+        if ai is None:
+            continue
+        used.append(tab)
+        for r in rows[h + 1:]:
+            u = str(r[ui] if ui < len(r) else '').strip().lower().lstrip('@').strip()
+            u = re.sub(r'^https?://(www\.)?tiktok\.com/@', '', u).split('?')[0].strip('/ ')
+            if not u:
+                continue
+            a = r[ai] if ai < len(r) else ''
+            p = (province_of(a) or _city_province(a)) if str(a).strip() else None
+            if p or u not in out:
+                out[u] = p or out.get(u)
+    return {'prov': out, 'tabs': used}

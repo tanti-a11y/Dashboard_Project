@@ -874,7 +874,7 @@ NP_VB, NP_LS, NP_RAW = 'VIDEO BANK', 'Live Streaming', 'RAW DATA SC & TAP'  # ta
 NP_CFG = {'npure': {'raw': 'RAW DATA SC & TAP', 'raw_row': 2,
                     'demo': {'sv': {'tab': '[Kumulatif] Creator List SV NPURE', 'content': 'SOW', 'gmv': 'GMV'},
                              'ls': {'tab': '[Kumulatif] Creator List LS NPURE', 'content': 'Live Streaming', 'gmv': 'GMV LS'}}},
-          'blood': {'raw': 'RAW TAP SC', 'raw_row': 1},
+          'blood': {'raw': 'RAW TAP SC', 'raw_row': 1, 'prov': True},  # prov: Peta Creator dari tab Kreator List
           # Ouji: tab creator "Performa Creator (<Bulan>)", judul sheet tanpa tahun (-> year); tab VIDEO BANK (header "Creator Username"
           # di baris 91, GMV & Product ada), tab Live Streaming kosong (tanpa sesi live), tanpa kategori video
           'ouji': {'raw': 'RAW TAP SC', 'raw_row': 1, 'cp_re': r'Performa Creator \((\w+)\)', 'year': 2026}}
@@ -1445,6 +1445,15 @@ def build_npure(titles, batch, doc_title, brand='npure'):
             print(f'[demografi] error ref={ref}', file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             extra['demografi'] = {'error': f'Data demografi gagal dibaca (kode {ref}).'}
+
+    if cfg.get('prov'):
+        try:
+            cp = _demografi.creator_provinces(titles, batch, quote)
+            if cp:
+                extra['creatorProv'] = cp
+        except Exception:  # noqa: BLE001 -- peta gagal tidak boleh menjatuhkan dashboard; isi sheet tidak ikut ke log
+            print('[creatorProv] error', file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
 
     return {'generatedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'months': out_months, **extra,
             # Ouji: tanpa sesi live (tab Live Streaming kosong) dan tanpa kategori video (VIDEO BANK tanpa kolom CAT)
