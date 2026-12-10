@@ -657,6 +657,26 @@
   .pk-team{margin:36px 0 0;color:var(--muted);font-size:13px}
   @media (max-width:820px){ body.branded .brandbar{padding:12px} .bb-logo{height:44px;padding:6px 10px} .bb-logo img{max-height:30px;max-width:110px} .bb-name{font-size:15px} .pk-tools{order:3;width:100%;justify-content:flex-end} }
   @media print{ body.is-report .brandbar{display:none!important} }
+  /* ---------- halaman Creator: ringkasan & tabel ringkas (user 10 Des 2026); warna turunan --chart brand ---------- */
+  .csum{display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,1.3fr);gap:14px;margin-top:4px}
+  @media (max-width:800px){.csum{grid-template-columns:1fr}}
+  .csum>div{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:18px 20px}
+  .csum .left{background:color-mix(in srgb,var(--chart) 5%,var(--panel))}
+  .csum .k{font-size:14px;color:var(--muted)} .csum .big{font-size:30px;font-weight:600;margin:4px 0 2px} .csum .mid{font-size:26px;font-weight:600;margin:2px 0 8px}
+  .csum hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+  .csum .bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0 12px} .csum .bar i{display:block;height:100%;background:var(--chart)}
+  .csum .bar.b2 i{background:var(--sv)}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tile{border-radius:10px;padding:14px 16px} .tile b{display:block;font-size:26px} .tile span{font-size:14px}
+  .t-post-gmv{background:color-mix(in srgb,var(--chart) 22%,var(--panel));color:var(--inv,var(--ink))}
+  .t-tanpa-gmv{background:color-mix(in srgb,var(--sv) 12%,var(--panel))}
+  .t-gmv-tanpa-posting{background:color-mix(in srgb,var(--ls) 22%,var(--panel))}
+  .t-belum,.t-tak-tahu{background:color-mix(in srgb,var(--muted) 12%,var(--panel))}
+  .pill{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12.5px;margin:3px 4px 0 0;white-space:nowrap}
+  .p-on{background:color-mix(in srgb,var(--chart) 16%,var(--panel));color:var(--chart)} .p-off{background:color-mix(in srgb,var(--muted) 14%,var(--panel));color:var(--muted)}
+  .ctbl td{vertical-align:middle;padding-top:12px;padding-bottom:12px} .ctbl .gmvv{font-weight:600}
+  .ctbl .up{color:#15803d} .ctbl .down{color:#b91c1c}
+  .mix{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--line);min-width:120px} .mix i{display:block;height:100%}
 </style>
 </head>
 <body>
@@ -2531,6 +2551,7 @@
     const seg = sp.get('seg') || '', seg2 = sp.get('seg2') || '';
     const segMatch = (r) => (!seg || (seg === 'aktif' ? r.aktif : seg === 'nonaktif' ? !r.aktif : true)) && (!seg2 || (seg2 === 'new' ? r.baru : !r.baru));
     const nAkt = P.rows.filter((r) => r.aktif).length, nNew = P.rows.filter((r) => r.baru).length;
+    const prevG = R && R.PR ? R.PR.gmv : null;
     let rows = P.rows.filter((r) => statusMatch(status, r) && segMatch(r) && (!ch || r.main === ch) && (!q || r.u.toLowerCase().includes(q)));
     rows.sort((a, b) => {
       const x = a[sortKey], y = b[sortKey];
@@ -2599,26 +2620,23 @@
     // pembanding aktif: LS/SV/SL/Video/Live masing-masing dua kolom bersebelahan, biru = periode ini, oranye = periode pembanding
     // (penjelasan di bawah tabel); kolom lain menjangkau dua baris header
     const GRP = [['ls', 'LS'], ['sv', 'SV'], ['sl', 'SL'], ['vid', 'Video'], ['live', 'Live']].filter(([k]) => !(nl && k === 'live'));
-    const nCols = cols.length + (withOld ? GRP.length : 0);
+    const nCols = 4;  // tabel ringkas: Creator · Status · GMV · LS/SV/SL
     const thOne = ([k, t, cls], dotCls) => (!k ? `<th class="${cls}" rowspan="2">${t}</th>`
       : `<th class="${cls}${dotCls ? ' ' + dotCls : ''}" rowspan="2" ${ariaSort(k)}><button type="button" data-sort="${k}">${dotCls ? dot(dotCls) : ''}${t}${arrow(k)}</button></th>`);
-    const th = withOld
-      ? `<tr>${thOne(cols[0])}${thOne(cols[1])}${thOne(cols[2], 'now')}${thOne(cols[3], 'prev')}${thOne(cols[4])}${GRP.map(([, t]) => `<th class="n grp" colspan="2">${t}</th>`).join('')}${thOne(cols[cols.length - 1])}</tr>
-        <tr>${GRP.map(([k, t]) => `<th class="n sub now" ${ariaSort(k)}><button type="button" data-sort="${k}" aria-label="${t} ${esc(per)}">${dot('now')}${arrow(k)}</button></th>
-          <th class="n sub prev" ${ariaSort('o' + k)}><button type="button" data-sort="o${k}" aria-label="${t} bulan lalu ${esc(perP)}">${dot('prev')}${arrow('o' + k)}</button></th>`).join('')}</tr>`
-      : `<tr>${cols.map(([k, t, cls]) => (!k ? `<th class="${cls}">${t}</th>`
-        : `<th class="${cls}" ${ariaSort(k)}><button type="button" data-sort="${k}">${t}${arrow(k)}</button></th>`)).join('')}</tr>`;
-    const pairs = (r) => GRP.map(([k]) => { const f = (v) => (v == null ? '-' : k === 'vid' || k === 'live' ? int(v) : rpFull(v)); return `<td class="n">${f(r[k])}</td><td class="n">${f(r['o' + k])}</td>`; }).join('');
+    const th = `<tr><th ${ariaSort('u')}><button type="button" data-sort="u">Creator${arrow('u')}</button></th><th ${ariaSort('status')}><button type="button" data-sort="status">Status${arrow('status')}</button></th>
+      <th class="n" ${ariaSort('gmv')}><button type="button" data-sort="gmv">${withOld ? 'Bulan ini' : 'GMV'}${arrow('gmv')}</button></th><th>${nl ? 'SV / SL' : 'LS / SV / SL'}</th></tr>`;
+    const mixBar = (r) => { const t = r.ls + r.sv + r.sl; return `<div class="mix" title="LS ${rpFull(r.ls)} · SV ${rpFull(r.sv)} · SL ${rpFull(r.sl)}">${t > 0 ? [['ls', '--ls'], ['sv', '--sv'], ['sl', '--sl']].map(([k, c]) => `<i style="width:${r[k] / t * 100}%;background:var(${c})"></i>`).join('') : ''}</div>
+      <small class="muted">${r.vid == null ? '-' : int(r.vid)} video${nl ? '' : ` · ${r.live == null ? '-' : int(r.live)} live`}${r.share ? ` · ${pct(r.share)} GMV` : ''}</small>`; };
+    const delta2 = (r) => (!withOld ? '' : r.old > 0 ? `<br><small class="${r.gmv >= r.old ? 'up' : 'down'}">${r.gmv === r.old ? 'tetap' : (r.gmv > r.old ? 'naik ' : 'turun ') + pct(Math.abs(r.gmv / r.old - 1))}</small> <small class="muted">· ${rp(r.old)}</small>`
+      : r.gmv > 0 ? '<br><small class="muted">baru ber-GMV</small>' : '');
     const openDaily = [];  // grafik harian baris yang dibuka (digambar setelah HTML terpasang)
     const body = view.map((r) => {
       const open = S.open.has(r.u);
       const id = 'd-' + r.u.replace(/[^a-z0-9]/gi, '_');
-      let tr = `<tr><td><button type="button" class="rowbtn" data-toggle="${esc(r.u)}" aria-expanded="${open}" aria-controls="${id}">${ICON.caret}${esc(r.u)}</button> <span class="tag">${r.baru ? 'New' : 'Existing'}</span> <span class="tag">${r.aktif ? 'Active' : 'Non-active'}</span><br>
-          <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">Buka TikTok</a></td>
-        <td>${STATUS_LABEL[r.status]}</td><td class="n">${rpFull(r.gmv)}</td>
-        ${withOld ? `<td class="n">${rpFull(r.old)}</td><td class="n">${r.old > 0 ? chg(r.gmv, r.old) : r.gmv > 0 ? '<span class="muted">baru ber-GMV</span>' : '<span class="muted">-</span>'}</td>` : ''}
-        ${withOld ? pairs(r) : `<td class="n">${rpFull(r.ls)}</td><td class="n">${rpFull(r.sv)}</td><td class="n">${rpFull(r.sl)}</td>
-        <td class="n">${r.vid == null ? '-' : int(r.vid)}</td>${nl ? '' : `<td class="n">${r.live == null ? '-' : int(r.live)}</td>`}`}<td class="n">${r.share == null ? '-' : pct(r.share)}</td></tr>`;
+      let tr = `<tr><td><button type="button" class="rowbtn" data-toggle="${esc(r.u)}" aria-expanded="${open}" aria-controls="${id}">${ICON.caret}${esc(r.u)}</button><br>
+          <span class="pill ${r.baru ? 'p-on' : 'p-off'}">${r.baru ? 'New' : 'Existing'}</span><span class="pill ${r.aktif ? 'p-on' : 'p-off'}">${r.aktif ? 'Active' : 'Non-active'}</span>
+          <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">TikTok</a></td>
+        <td><span class="pill t-${r.status}">${STATUS_LABEL[r.status]}</span></td><td class="n"><span class="gmvv">${rpFull(r.gmv)}</span>${delta2(r)}</td><td>${mixBar(r)}</td></tr>`;
       if (open && R) {
         const cid = 'dc-' + openDaily.length;
         openDaily.push([cid, r.u]);
@@ -2645,18 +2663,16 @@
 
     // kotak status paling atas, tanpa "Arti status" (user 21 Okt 2026)
     const html = `${warningBanner(mo)}
-      <div class="stats" style="margin-top:4px">
-        ${statBtn('', P.rows.length, 'Semua di roster')}
-        <div class="stat static"><b>${int(P.posting)}</b><span>Posting${P.takTahu ? ' (terkonfirmasi)' : ''}</span></div>
-        ${[...STATUS_KEYS, ...(P.takTahu ? ['tak-tahu'] : [])]
-          .map((k) => statBtn(k, { 'post-gmv': P.postGmv, 'tanpa-gmv': P.tanpaGmv, 'gmv-tanpa-posting': P.gmvNoPost, belum: P.belum, 'tak-tahu': P.takTahu }[k], STATUS_LABEL[k])).join('')}
-      </div>
-      <div class="stats" style="margin-top:10px">${[
-        ['aktif', nAkt, L2('Creator active', 'Active creators'), L2('Punya GMV atau konten (video/live) di periode ini.', 'Has GMV or content (video/live) in this period.')],
-        ['nonaktif', P.rows.length - nAkt, L2('Creator non-active', 'Non-active creators'), L2('Tidak punya GMV dan tidak punya konten di periode ini.', 'No GMV and no content in this period.')],
-        ['new', nNew, 'New', L2('Belum pernah ada di roster bulan-bulan sebelumnya.', 'Not in any earlier month roster.')],
-        ['existing', P.rows.length - nNew, 'Existing', L2('Sudah ada di roster bulan sebelumnya.', 'Already in an earlier month roster.')],
-      ].map(([v, n, t, h]) => `<div class="stat static" title="${esc(h)}"><b>${int(n)}</b><span>${t}</span></div>`).join('')}</div>
+      <div class="csum"><div class="left">
+          <div class="k">GMV ${esc(per)}</div><div class="big">${rpFull(P.gmv)}</div>
+          <div class="k">${prevG != null ? `vs ${esc(perP)}: ${rpFull(prevG)} · ${prevG > 0 ? chg(P.gmv, prevG) : '-'}` : esc(per)}</div><hr>
+          <div class="k">${L2('Semua di roster', 'All in roster')}</div><div class="mid">${int(P.rows.length)}</div>
+          <div class="k" title="${esc(L2('Active = punya GMV atau konten di periode ini.', 'Active = has GMV or content in this period.'))}">Creator active ${int(nAkt)} · Creator non-active ${int(P.rows.length - nAkt)}</div>
+          <div class="bar"><i style="width:${P.rows.length ? nAkt / P.rows.length * 100 : 0}%"></i></div>
+          <div class="k" title="${esc(L2('New = belum pernah ada di roster bulan sebelumnya.', 'New = not in any earlier month roster.'))}">New ${int(nNew)} · Existing ${int(P.rows.length - nNew)}</div>
+          <div class="bar b2"><i style="width:${P.rows.length ? nNew / P.rows.length * 100 : 0}%"></i></div></div>
+        <div><div class="tiles">${[...STATUS_KEYS, ...(P.takTahu ? ['tak-tahu'] : [])].map((k) => `<div class="tile t-${k}" title="${esc(STATUS_HELP[k] || '')}"><b>${int({ 'post-gmv': P.postGmv, 'tanpa-gmv': P.tanpaGmv, 'gmv-tanpa-posting': P.gmvNoPost, belum: P.belum, 'tak-tahu': P.takTahu }[k])}</b><span>${STATUS_LABEL[k]}</span></div>`).join('')}</div>
+          <p class="cap" style="margin-top:12px">Posting: ${int(P.posting)}${P.takTahu ? ' (terkonfirmasi)' : ''}</p></div></div>
       ${sc.html}
       ${donut}
       ${board}
@@ -2676,8 +2692,8 @@
             .map(([v, t]) => `<button type="button" class="chip" data-set="seg2" data-val="${v}" aria-pressed="${seg2 === v}">${t}</button>`).join('')}</div></div>
         </div>
         ${q ? `<p class="cap">Hasil pencarian "${esc(sp.get('q').trim())}" · <button type="button" class="chip" data-set="q" data-val="">Tampilkan semua creator</button></p>` : ''}
-        ${rows.length ? `<div class="tablewrap"><table><caption class="sr">Daftar creator</caption><thead>${th}</thead><tbody>${body}</tbody></table></div>
-        ${withOld ? `<p class="cap tkey"><span>${dot('now')}Periode ini (${esc(per)})</span><span>${dot('prev')}Bulan lalu (${esc(perP)})</span><span>Di kolom LS, SV, SL, Video dan Live: kiri = periode ini, kanan = bulan lalu.</span></p>` : ''}
+        ${rows.length ? `<div class="tablewrap"><table class="ctbl"><caption class="sr">Daftar creator</caption><thead>${th}</thead><tbody>${body}</tbody></table></div>
+        <p class="cap tkey">${legendHTML(CH_LEGEND.filter(([v]) => !(nl && v === '--ls')))}${withOld ? `<span>Naik/turun = ${esc(per)} vs ${esc(perP)}. Klik nama creator untuk rincian harian.</span>` : ''}</p>
         <div class="pager"><button type="button" data-page="${hal - 1}" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button>
           <span>Halaman ${hal} dari ${pages}</span>
           <button type="button" data-page="${hal + 1}" ${hal >= pages ? 'disabled' : ''}>Berikutnya</button></div>`
