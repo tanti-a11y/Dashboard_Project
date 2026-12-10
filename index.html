@@ -695,7 +695,11 @@
   .kbadge.s-good{background:color-mix(in srgb,#15803d 14%,var(--panel));color:#15803d}
   .kbadge.s-warn{background:color-mix(in srgb,#b45309 14%,var(--panel));color:#b45309}
   .kbadge.s-crit{background:color-mix(in srgb,#b91c1c 12%,var(--panel));color:#b91c1c}
-  .duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start} .duo>.q{margin:0}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch} .duo>.q{margin:0;height:100%;box-sizing:border-box}
+  .duo .ctable th,.duo .ctable td{padding-top:10px;padding-bottom:10px;vertical-align:middle}
+  .duo .ctable th .tt{display:inline;margin:0} .duo .ctable th small{display:inline}
+  .duo .ctable th small.bprod,.duo .ctable th small.muted:last-child{display:block}
+  .duo .shbar{margin:5px 0 1px}
   @media (max-width:1000px){.duo{grid-template-columns:1fr}}
   .shbar{display:block;height:6px;border-radius:4px;background:transparent;margin:6px 0 2px;max-width:180px}
   .shbar i{display:block;height:100%;border-radius:4px;background:color-mix(in srgb,var(--chart) 35%,var(--panel))}
