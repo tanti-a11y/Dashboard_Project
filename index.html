@@ -2388,8 +2388,8 @@
       chart('ch-plan', { type: 'line', data: { datasets: ds }, options: o });
     };
     const needsHTML = planNeeds(mo, P, nTarget, nl);
-    const fc = planForecast(i, sp);
-    return [`${warningBanner(mo)}${land}${fc.html}${needsHTML}${plan}`, () => { charts(); fc.draw(); }];
+    const fc = planForecast(i, sp, P, nl);
+    return [`${warningBanner(mo)}${land}${needsHTML}${plan}${fc.html}`, () => { charts(); fc.draw(); }];
   }
 
   // ---------- proyeksi bulan depan dari histori bulanan (user 10 Des 2026) ----------
@@ -2402,7 +2402,7 @@
     if (!ld || !(P.gmv > 0)) return null;
     return { m, gmv: m._complete ? P.gmv : P.gmv * dim / ld, est: !m._complete, P };
   }
-  function planForecast(i, sp) {
+  function planForecast(i, sp, Pcur, nl) {
     const basis = sp.get('fb') === '1' ? 1 : 3, cur = S.data.months[i], nKey = nextKeyOf(cur.key), nName = monthName(nKey);
     const hist = S.data.months.slice(0, i + 1).map(monthValue).filter(Boolean).slice(-basis - 1);
     const use = hist.slice(-basis), ys = use.map((h) => h.gmv), last = ys[ys.length - 1];
@@ -2426,21 +2426,28 @@
       }
     }
     const main = methods.find((x) => x.main), ph = S.data.phasing && S.data.phasing[nKey];
-    const nT = (ph && ph.gmv) || null, nDim = daysInKey(nKey);
+    const nKeyP = 'tgt' + nKey.replace('-', ''), nIn = Number(sp.get(nKeyP)) > 0 ? Number(sp.get(nKeyP)) * 1e6 : null;
+    const nT = nIn || (ph && ph.gmv) || null, nDim = daysInKey(nKey), phDef = ph && ph.gmv ? Math.round(ph.gmv / 1e5) / 10 : '';
+    const tInput = `<div class="fgroup" style="margin:6px 0 10px"><label class="flabel" for="f-ntgt">${L2(`Target ${esc(nName)} (Rp juta)`, `Target ${esc(nName)} (Rp million)`)}</label>
+      <input id="f-ntgt" class="field" type="number" min="0" step="0.1" inputmode="decimal" placeholder="${phDef || L2('isi target', 'enter target')}" value="${nIn ? nIn / 1e6 : ''}" data-set-input="${nKeyP}" style="width:140px">
+      <span class="fnote">${phDef ? L2(`Kosong = target PHASING (Rp${phDef} jt).`, `Empty = PHASING target (Rp${phDef} m).`) : L2('Isi target untuk menghitung kebutuhan SV, LS dan creator.', 'Enter a target to calculate SV, LS and creator needs.')}</span></div>`;
     const card = (lab, val, sub, ratio) => `<div class="pcard"><small>${lab}</small><b>${val}</b>${ratio != null ? statusTag(ratio) : ''}${sub ? `<small>${sub}</small>` : ''}</div>`;
     const chips = [['1', L2('1 bulan terakhir', 'Last 1 month')], ['', L2('3 bulan terakhir', 'Last 3 months')]].map(([v, t]) =>
       `<button type="button" class="chip" data-set="fb" data-val="${v}" aria-pressed="${(basis === 1 ? '1' : '') === v}">${t}</button>`).join('');
     const short = basis === 3 && use.length < 3 ? `<p class="cap">${L2(`Baru ada ${use.length} bulan data, jadi dihitung dari ${use.length} bulan.`, `Only ${use.length} months of data so far, so ${use.length} are used.`)}</p>` : '';
     const html = `<section class="q"><h2>${L2('Proyeksi bulan depan', 'Next-month projection')}: ${esc(nName)}${info(L2('Perkiraan GMV bulan depan dari histori bulanan. Bulan berjalan dihitung dengan landing pace rata-rata. Basis 1 bulan: naive (sama dengan bulan ini) dan naive + pertumbuhan bulan ke bulan. Basis 3 bulan: tren linear, rata-rata bergerak tertimbang dan pertumbuhan rata-rata; angka utama = rata-rata tren linear dan WMA. Pertumbuhan dibatasi ±50% per bulan. Perkiraan, bukan janji.', 'Next-month GMV estimated from monthly history. The running month uses its average-pace landing. 1-month basis: naive and naive + month-on-month growth. 3-month basis: linear trend, weighted moving average and average growth; main figure = mean of linear trend and WMA. Growth is capped at ±50% per month. An estimate, not a promise.'))}</h2>
-      <div class="chips" role="group" aria-label="${L2('Basis histori', 'History basis')}" style="margin:6px 0 10px"><span class="flabel">${L2('Basis histori', 'History basis')}</span>${chips}</div>${short}
+      <div class="chips" role="group" aria-label="${L2('Basis histori', 'History basis')}" style="margin:6px 0 10px"><span class="flabel">${L2('Basis histori', 'History basis')}</span>${chips}</div>${tInput}${short}
       ${!main ? `<p class="muted">${L2('Belum ada histori bulanan yang cukup.', 'Not enough monthly history yet.')}</p>` : `
       <div class="pcards">${card(L2(`Proyeksi GMV ${esc(nName)}`, `Projected GMV ${esc(nName)}`), rpFull(main.v), esc(main.k), nT ? main.v / nT : null)}
-        ${card(L2(`Target ${esc(nName)}`, `Target ${esc(nName)}`), nT ? rpFull(nT) : '–', nT ? L2('dari tab PHASING', 'from the PHASING tab') : L2('Target bulan depan belum ada di sheet', 'No next-month target in the sheet yet'), null)}
+        ${card(L2(`Target ${esc(nName)}`, `Target ${esc(nName)}`), nT ? rpFull(nT) : '–', nIn ? L2('diisi manual', 'entered manually') : nT ? L2('dari tab PHASING', 'from the PHASING tab') : L2('Isi target di kotak atas', 'Enter a target above'), null)}
         ${card(L2('Perkiraan achievement', 'Expected achievement'), nT ? pct(main.v / nT) : '–', nT ? (main.v >= nT ? L2(`lebih ${rpFull(main.v - nT)}`, `above by ${rpFull(main.v - nT)}`) : L2(`kurang ${rpFull(nT - main.v)}`, `short by ${rpFull(nT - main.v)}`)) : '', null)}
         ${card(L2('Pace harian yang dibutuhkan', 'Daily pace needed'), nT ? rpFull(nT / nDim) : '–', nT ? L2(`proyeksi ${rpFull(main.v / nDim)} per hari · ${nDim} hari`, `projected ${rpFull(main.v / nDim)} per day · ${nDim} days`) : '', null)}</div>
       <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>${L2('Metode', 'Method')}</th><th class="n">${L2('Proyeksi GMV', 'Projected GMV')}</th><th class="n">${L2('vs target', 'vs target')}</th></tr></thead><tbody>
         ${methods.map((x) => `<tr><td>${x.main ? '<b>' : ''}${esc(x.k)}${x.main ? '</b>' : ''}</td><td class="n">${rpFull(x.v)}</td><td class="n">${nT ? pct(x.v / nT) : '–'}</td></tr>`).join('')}</tbody></table></div>
       <div class="chartbox"><canvas id="ch-fc" role="img" aria-label="${L2('GMV bulanan dan proyeksi bulan depan', 'Monthly GMV and next-month projection')}"></canvas></div>
+      ${nT ? `<h3 style="margin-top:18px">${L2(`Kebutuhan untuk capai target ${esc(nName)} (${rpFull(nT)})`, `What it takes to hit the ${esc(nName)} target (${rpFull(nT)})`)}</h3>
+        <p class="cap">${L2(`Memakai rasio realisasi ${esc(cur.label)} (porsi channel, GMV per video/sesi/jam/creator).`, `Uses ${esc(cur.label)} actual ratios (channel share, GMV per video/session/hour/creator).`)}</p>
+        ${planNeeds(cur, Pcur, nT, nl, nName, { target: ph || {} })}` : ''}
       <p class="cap">${L2('Histori', 'History')}: ${hist.map((h) => `${esc(h.m.short)} ${rp(h.gmv)}${h.est ? L2(' (landing)', ' (landing)') : ''}`).join(' · ')}</p>`}</section>`;
     const draw = () => {
       if (!main || !document.getElementById('ch-fc')) return;
@@ -2458,7 +2465,7 @@
   // ---------- kebutuhan untuk capai target (semua brand, user 10 Des 2026) ----------
   // Rasio dari realisasi bulan yang dipilih: GMV SV per video ber-GMV, % video baru yang convert, GMV per creator ber-GMV,
   // GMV LS per sesi & per jam, durasi sesi terbaik. Target konten/creator dari sheet ditampilkan sebagai pembanding.
-  function planNeeds(mo, P, T, nl) {
+  function planNeeds(mo, P, T, nl, forLabel, bare) {
     if (!T || !(P.gmv > 0)) return '';
     const ls = sum(P.rows.map((r) => r.ls)), sv = sum(P.rows.map((r) => r.sv)), sl = sum(P.rows.map((r) => r.sl));
     const vids = (S.data.videos || []).filter((v) => String(v[0]).startsWith(mo.key) && v[3] > 0);
@@ -2480,7 +2487,7 @@
     const gph = dur ? ls / (dur / 60) : null, needHours = gph ? ceil(lsT / gph) : null;
     const best = buckets.filter((b) => b.n >= 5).sort((x, y) => y.g / y.n - x.g / x.n)[0];
     const bLabel = (b) => (b.b > 1e8 ? L2('≥ 3 jam', '≥ 3 hours') : `${b.a / 60}–${b.b / 60} ${L2('jam', 'hours')}`);
-    const t = mo.target || {}, vs = (x) => (x ? ` · ${L2('target sheet', 'sheet target')} ${int(x)}` : '');
+    const t = (bare ? bare.target : mo.target) || {}, vs = (x) => (x ? ` · ${L2('target sheet', 'sheet target')} ${int(x)}` : '');
     const row = (k, v, how) => `<tr><th scope="row">${k}</th><td class="n"><b>${v == null ? '–' : typeof v === 'number' ? int(v) : v}</b></td><td class="muted">${how}</td></tr>`;
     const rows = [
       row(L2('GMV SV yang dibutuhkan', 'SV GMV needed'), rpFull(svT), L2(`${pct(share(sv))} dari target (porsi SV ${mo.label})`, `${pct(share(sv))} of target (SV share in ${mo.label})`)),
@@ -2496,7 +2503,9 @@
       ]),
       ...(slT > 0 ? [row(L2('GMV Sharelink', 'Sharelink GMV'), rpFull(slT), L2(`${pct(share(sl))} dari target`, `${pct(share(sl))} of target`))] : []),
     ].join('');
-    return `<section class="q"><h2>${L2('Kebutuhan untuk capai target', 'What it takes to hit target')} ${esc(mo.label)} (${rpFull(T)})${info(L2('Dihitung dari rasio realisasi bulan ini: porsi GMV per channel, GMV per video ber-GMV, persen video baru yang convert, GMV per creator, GMV LS per sesi dan per jam. Durasi terbaik = kelompok durasi sesi dengan GMV per sesi tertinggi (minimal 5 sesi). Perkiraan, bukan janji.', 'Based on this month\'s actual ratios: GMV share per channel, GMV per converting video, share of new videos that convert, GMV per creator, LS GMV per session and per hour. Best duration = session-length group with the highest GMV per session (at least 5 sessions). An estimate, not a promise.'))}</h2>
+    const table = `<div class="tablewrap"><table><thead><tr><th>${L2('Kebutuhan', 'Need')}</th><th class="n">${L2('Jumlah', 'Amount')}</th><th>${L2('Dasar hitungan', 'Basis')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    if (bare) return table;
+    return `<section class="q"><h2>${L2('Kebutuhan untuk capai target', 'What it takes to hit target')} ${esc(forLabel || mo.label)} (${rpFull(T)})${info(L2('Dihitung dari rasio realisasi bulan ini: porsi GMV per channel, GMV per video ber-GMV, persen video baru yang convert, GMV per creator, GMV LS per sesi dan per jam. Durasi terbaik = kelompok durasi sesi dengan GMV per sesi tertinggi (minimal 5 sesi). Perkiraan, bukan janji.', 'Based on this month\'s actual ratios: GMV share per channel, GMV per converting video, share of new videos that convert, GMV per creator, LS GMV per session and per hour. Best duration = session-length group with the highest GMV per session (at least 5 sessions). An estimate, not a promise.'))}</h2>
       <p class="cap">${L2('Ringkasan siap kirim ke manager. Angka dibulatkan ke atas.', 'Summary ready to share with the manager. Figures are rounded up.')}</p>
       <div class="tablewrap"><table><thead><tr><th>${L2('Kebutuhan', 'Need')}</th><th class="n">${L2('Jumlah', 'Amount')}</th><th>${L2('Dasar hitungan', 'Basis')}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   }
