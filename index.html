@@ -2388,7 +2388,71 @@
       chart('ch-plan', { type: 'line', data: { datasets: ds }, options: o });
     };
     const needsHTML = planNeeds(mo, P, nTarget, nl);
-    return [`${warningBanner(mo)}${land}${needsHTML}${plan}`, charts];
+    const fc = planForecast(i, sp);
+    return [`${warningBanner(mo)}${land}${fc.html}${needsHTML}${plan}`, () => { charts(); fc.draw(); }];
+  }
+
+  // ---------- proyeksi bulan depan dari histori bulanan (user 10 Des 2026) ----------
+  // Nilai bulan = GMV akhir bulan; bulan berjalan = landing pace rata-rata. Basis 1 bulan: naive & naive + pertumbuhan MoM.
+  // Basis 3 bulan: tren linear (least squares), rata-rata bergerak tertimbang (bobot 1-2-3) dan pertumbuhan rata-rata.
+  // Utama: basis 1 = naive + MoM (dibatasi ±50%); basis 3 = rata-rata tren linear & WMA (lebih stabil dari satu metode).
+  function monthValue(m) {
+    const P = periodSummary(m, 0), dim = m._dim;
+    const lw = m._last ? weekByN(m, m._last) : null, ld = m._complete ? dim : Math.min(dim, m._dLast || (lw ? lw.to : 0));
+    if (!ld || !(P.gmv > 0)) return null;
+    return { m, gmv: m._complete ? P.gmv : P.gmv * dim / ld, est: !m._complete, P };
+  }
+  function planForecast(i, sp) {
+    const basis = sp.get('fb') === '1' ? 1 : 3, cur = S.data.months[i], nKey = nextKeyOf(cur.key), nName = monthName(nKey);
+    const hist = S.data.months.slice(0, i + 1).map(monthValue).filter(Boolean).slice(-basis - 1);
+    const use = hist.slice(-basis), ys = use.map((h) => h.gmv), last = ys[ys.length - 1];
+    const clamp = (g) => Math.max(-0.5, Math.min(0.5, g));
+    const methods = [];
+    if (ys.length) {
+      if (basis === 1) {
+        const prev = hist.length > 1 ? hist[hist.length - 2].gmv : null, g = prev ? clamp(last / prev - 1) : null;
+        methods.push({ k: L2('Naive (sama dengan bulan ini)', 'Naive (same as this month)'), v: last });
+        if (g != null) methods.push({ k: L2(`Naive + pertumbuhan MoM (${g >= 0 ? '+' : ''}${pct(g)})`, `Naive + MoM growth (${g >= 0 ? '+' : ''}${pct(g)})`), v: last * (1 + g), main: true });
+        else methods[0].main = true;
+      } else {
+        const n = ys.length, xs = ys.map((_, k) => k), mx = sum(xs) / n, my = sum(ys) / n;
+        const b = n > 1 ? sum(xs.map((x, k) => (x - mx) * (ys[k] - my))) / sum(xs.map((x) => (x - mx) ** 2)) : 0;
+        const lin = Math.max(0, my + b * (n - mx));
+        const wts = ys.map((_, k) => k + 1), wma = sum(ys.map((y, k) => y * wts[k])) / sum(wts);
+        const gs = ys.slice(1).map((y, k) => clamp(y / ys[k] - 1)), ag = gs.length ? sum(gs) / gs.length : 0;
+        methods.push({ k: L2('Tren linear', 'Linear trend'), v: lin }, { k: L2('Rata-rata bergerak tertimbang (1-2-3)', 'Weighted moving average (1-2-3)'), v: wma },
+          { k: L2(`Pertumbuhan rata-rata (${ag >= 0 ? '+' : ''}${pct(ag)}/bulan)`, `Average growth (${ag >= 0 ? '+' : ''}${pct(ag)}/month)`), v: last * (1 + ag) },
+          { k: L2('Gabungan tren + WMA (utama)', 'Blend of trend + WMA (main)'), v: (lin + wma) / 2, main: true });
+      }
+    }
+    const main = methods.find((x) => x.main), ph = S.data.phasing && S.data.phasing[nKey];
+    const nT = (ph && ph.gmv) || null, nDim = daysInKey(nKey);
+    const card = (lab, val, sub, ratio) => `<div class="pcard"><small>${lab}</small><b>${val}</b>${ratio != null ? statusTag(ratio) : ''}${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const chips = [['1', L2('1 bulan terakhir', 'Last 1 month')], ['', L2('3 bulan terakhir', 'Last 3 months')]].map(([v, t]) =>
+      `<button type="button" class="chip" data-set="fb" data-val="${v}" aria-pressed="${(basis === 1 ? '1' : '') === v}">${t}</button>`).join('');
+    const short = basis === 3 && use.length < 3 ? `<p class="cap">${L2(`Baru ada ${use.length} bulan data, jadi dihitung dari ${use.length} bulan.`, `Only ${use.length} months of data so far, so ${use.length} are used.`)}</p>` : '';
+    const html = `<section class="q"><h2>${L2('Proyeksi bulan depan', 'Next-month projection')}: ${esc(nName)}${info(L2('Perkiraan GMV bulan depan dari histori bulanan. Bulan berjalan dihitung dengan landing pace rata-rata. Basis 1 bulan: naive (sama dengan bulan ini) dan naive + pertumbuhan bulan ke bulan. Basis 3 bulan: tren linear, rata-rata bergerak tertimbang dan pertumbuhan rata-rata; angka utama = rata-rata tren linear dan WMA. Pertumbuhan dibatasi ±50% per bulan. Perkiraan, bukan janji.', 'Next-month GMV estimated from monthly history. The running month uses its average-pace landing. 1-month basis: naive and naive + month-on-month growth. 3-month basis: linear trend, weighted moving average and average growth; main figure = mean of linear trend and WMA. Growth is capped at ±50% per month. An estimate, not a promise.'))}</h2>
+      <div class="chips" role="group" aria-label="${L2('Basis histori', 'History basis')}" style="margin:6px 0 10px"><span class="flabel">${L2('Basis histori', 'History basis')}</span>${chips}</div>${short}
+      ${!main ? `<p class="muted">${L2('Belum ada histori bulanan yang cukup.', 'Not enough monthly history yet.')}</p>` : `
+      <div class="pcards">${card(L2(`Proyeksi GMV ${esc(nName)}`, `Projected GMV ${esc(nName)}`), rpFull(main.v), esc(main.k), nT ? main.v / nT : null)}
+        ${card(L2(`Target ${esc(nName)}`, `Target ${esc(nName)}`), nT ? rpFull(nT) : '–', nT ? L2('dari tab PHASING', 'from the PHASING tab') : L2('Target bulan depan belum ada di sheet', 'No next-month target in the sheet yet'), null)}
+        ${card(L2('Perkiraan achievement', 'Expected achievement'), nT ? pct(main.v / nT) : '–', nT ? (main.v >= nT ? L2(`lebih ${rpFull(main.v - nT)}`, `above by ${rpFull(main.v - nT)}`) : L2(`kurang ${rpFull(nT - main.v)}`, `short by ${rpFull(nT - main.v)}`)) : '', null)}
+        ${card(L2('Pace harian yang dibutuhkan', 'Daily pace needed'), nT ? rpFull(nT / nDim) : '–', nT ? L2(`proyeksi ${rpFull(main.v / nDim)} per hari · ${nDim} hari`, `projected ${rpFull(main.v / nDim)} per day · ${nDim} days`) : '', null)}</div>
+      <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>${L2('Metode', 'Method')}</th><th class="n">${L2('Proyeksi GMV', 'Projected GMV')}</th><th class="n">${L2('vs target', 'vs target')}</th></tr></thead><tbody>
+        ${methods.map((x) => `<tr><td>${x.main ? '<b>' : ''}${esc(x.k)}${x.main ? '</b>' : ''}</td><td class="n">${rpFull(x.v)}</td><td class="n">${nT ? pct(x.v / nT) : '–'}</td></tr>`).join('')}</tbody></table></div>
+      <div class="chartbox"><canvas id="ch-fc" role="img" aria-label="${L2('GMV bulanan dan proyeksi bulan depan', 'Monthly GMV and next-month projection')}"></canvas></div>
+      <p class="cap">${L2('Histori', 'History')}: ${hist.map((h) => `${esc(h.m.short)} ${rp(h.gmv)}${h.est ? L2(' (landing)', ' (landing)') : ''}`).join(' · ')}</p>`}</section>`;
+    const draw = () => {
+      if (!main || !document.getElementById('ch-fc')) return;
+      const labels = [...hist.map((h) => h.m.short), monthName(nKey).split(' ')[0].slice(0, 3)], o = baseOptions(rp);
+      o.plugins.legend = { display: true, position: 'bottom', labels: { color: css('--ink2'), usePointStyle: true, boxWidth: 8 } };
+      const ds = [{ label: L2('GMV bulanan', 'Monthly GMV'), data: [...hist.map((h) => h.gmv), null], backgroundColor: css('--chart') },
+        { label: L2('Proyeksi', 'Projection'), data: [...hist.map(() => null), main.v], backgroundColor: css('--sv') }];
+      if (nT) ds.push({ type: 'line', label: L2('Target', 'Target'), data: [...hist.map((h) => h.m.target.gmv || null), nT], borderColor: css('--ink2'), borderDash: [6, 4], pointRadius: 3, backgroundColor: css('--ink2') });
+      o.scales = { x: { stacked: true, grid: { display: false }, ticks: { color: css('--muted') } }, y: { min: 0, ticks: { color: css('--muted'), callback: (v) => rp(v) }, grid: { color: css('--line') }, border: { display: false } } };
+      chart('ch-fc', { type: 'bar', data: { labels, datasets: ds }, options: o });
+    };
+    return { html, draw };
   }
 
   // ---------- kebutuhan untuk capai target (semua brand, user 10 Des 2026) ----------

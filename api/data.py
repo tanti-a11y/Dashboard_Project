@@ -1477,6 +1477,8 @@ def build_npure(titles, batch, doc_title, brand='npure'):
         })
 
     extra = {}
+    if phasing:  # target PHASING semua bulan (termasuk bulan yang belum ada datanya) untuk proyeksi bulan depan
+        extra['phasing'] = {f'{y}-{m:02d}': v for (y, m), v in sorted(phasing.items())}
     if cfg.get('demo'):
         try:
             extra['demografi'] = _demografi.build(titles, batch, cfg['demo'], num, col_letter, quote)
