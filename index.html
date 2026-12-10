@@ -688,6 +688,18 @@
   .mv2 .bar i{display:block;height:8px;border-radius:5px} .mv2 .bar i.up{background:#8fbf55} .mv2 .bar i.down{background:#ee9590}
   .mv2 .val{text-align:right;font-size:16px}
   @media (max-width:600px){.mv2 li{grid-template-columns:24px 1fr 90px} .mv2 .bar{display:none}}
+  /* Ringkasan: kartu & Top 10 / Best Konten (user 10 Des 2026) */
+  .kbox{border-radius:12px}
+  .kbox .k{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .kbadge{margin-left:auto;border-radius:6px;padding:2px 9px;font-size:12.5px;font-weight:600}
+  .kbadge.s-good{background:color-mix(in srgb,#15803d 14%,var(--panel));color:#15803d}
+  .kbadge.s-warn{background:color-mix(in srgb,#b45309 14%,var(--panel));color:#b45309}
+  .kbadge.s-crit{background:color-mix(in srgb,#b91c1c 12%,var(--panel));color:#b91c1c}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start} .duo>.q{margin:0}
+  @media (max-width:1000px){.duo{grid-template-columns:1fr}}
+  .shbar{display:block;height:6px;border-radius:4px;background:transparent;margin:6px 0 2px;max-width:180px}
+  .shbar i{display:block;height:100%;border-radius:4px;background:color-mix(in srgb,var(--chart) 35%,var(--panel))}
+  .bprod{display:block;color:var(--muted);font-weight:400;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1147,10 +1159,10 @@
     const body = !vs ? `<p class="muted">VIDEO BANK ${name} tidak punya kolom Video ID atau GMV, jadi daftar ini belum tersedia.</p>`
       : !top.length ? `<p class="muted">${vs.length ? `Belum ada video ber-GMV yang diupload ${esc(tag)}.` : `Kolom GMV di VIDEO BANK ${name} masih kosong (semua 0), jadi daftar ini belum bisa diisi.`}</p>`
       : `<div class="tablewrap"><table class="ctable"><caption class="sr">10 Best Konten</caption>
-        <thead><tr><th>Creator</th><th>Diupload</th><th>Produk</th><th class="n">GMV video</th></tr></thead><tbody>
-        ${top.map(([d, u, vid, g, prod], k) => `<tr><th scope="row"><span class="muted">${k + 1}.</span> <a href="${hrefFor('creator', { q: u })}">${esc(u)}</a><br>
-          <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(u)}/video/${encodeURIComponent(vid)}" target="_blank" rel="noopener">Tonton video</a></th>
-          <td data-label="Diupload">${esc(fmtDay(d))}</td><td data-label="Produk">${prod ? esc(prod) : '<span class="muted">-</span>'}</td>
+        <thead><tr><th>Creator · Produk</th><th class="n">GMV video</th></tr></thead><tbody>
+        ${top.map(([d, u, vid, g, prod], k) => `<tr><th scope="row"><span class="muted">${k + 1}.</span> <a href="${hrefFor('creator', { q: u })}">${esc(u)}</a>
+          <small class="muted"> · ${esc(fmtDay(d))} · </small><a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(u)}/video/${encodeURIComponent(vid)}" target="_blank" rel="noopener">Tonton video</a>
+          <small class="bprod" title="${esc(prod || '')}">${prod ? esc(prod) : '-'}</small></th>
           <td class="n" data-label="GMV video">${rpFull(g)}</td></tr>`).join('')}</tbody></table></div>`;
     return `<section class="q"><h2>10 Best Konten${tip}</h2><p class="cap">Video yang diupload ${esc(tag)}, urut dari GMV video</p>${body}</section>`;
   }
@@ -1732,10 +1744,10 @@
       const pt = target ? contentTarget(mo, kind, P.ws, frac) : null;
       const r = pt ? real / pt : null;
       const cOK = contentKnown(mo, kind) && (!PR || contentKnown(prev, kind));
-      return `<div class="kbox"><div class="k">${label}${info(tip)}</div>
+      return `<div class="kbox"><div class="k">${label}${info(tip)}${target ? `<span class="kbadge s-${statusOf(r)}">${STATUS_TEXT[statusOf(r)]}</span>` : ''}</div>
         <div class="v">${int(real)}</div>
         <div class="cmp">${vs(S2(P.rows, key), PR ? S2(PR, key) : 0, cOK)}</div>
-        <div class="kst">${target ? `${statusTag(r, false)} <span>${pct(r)} dari target ${esc(perShort)}</span>` : '<span class="muted">Belum ada target</span>'}</div>
+        <div class="kst">${target ? `<span>${pct(r)} dari target ${esc(perShort)}</span>` : '<span class="muted">Belum ada target</span>'}</div>
         ${target && monthReal_ != null ? `<div class="kprog"><div class="row"><span>${int(monthReal_)} / ${int(target)} target bulan</span><b>${pct(monthReal_ / target)}</b></div>${progressSm(monthReal_ / target, contentMark(mo, kind, monthFrac))}</div>` : ''}
         <a class="go" href="${hrefFor('rincian', { target: kind })}">Lihat rincian &rsaquo;</a></div>`;
     };
@@ -1780,9 +1792,9 @@
     const topCr = P.rows.filter((r) => r.gmv > 0).sort((a, b) => b.gmv - a.gmv || a.u.localeCompare(b.u)).slice(0, 10);
     const topHTML = `<section class="q"><h2>Top 10 creator${info(`Peringkat GMV ${per} dari tab Creator Performance (SC + TAP). GMV sama diurutkan menurut abjad. Share = porsi dari total GMV periode ini.${cmp ? ` Perubahan dibanding ${cmp.label}.` : ''}`)}</h2>
       ${topCr.length ? `<div class="tablewrap"><table class="ctable"><caption class="sr">Top 10 creator</caption>
-        <thead><tr><th>Creator</th><th class="n">GMV</th><th class="n">Share</th><th class="n">${cmp ? 'vs ' + esc(cmp.label) : 'Perubahan'}</th></tr></thead><tbody>
+        <thead><tr><th>Creator</th><th class="n">GMV</th><th class="n">${cmp ? 'vs ' + esc(cmp.label) : 'Perubahan'}</th></tr></thead><tbody>
         ${topCr.map((r, k) => { const old = pmapR ? (pmapR.get(r.u.toLowerCase()) || 0) : null;
-          return `<tr><th scope="row"><span class="muted">${k + 1}.</span> <a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a></th><td class="n" data-label="GMV">${rpFull(r.gmv)}</td><td class="n" data-label="Share">${pct(r.share)}</td>
+          return `<tr><th scope="row"><span class="muted">${k + 1}.</span> <a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a><span class="shbar"><i style="width:${topCr[0] ? r.gmv / topCr[0].gmv * 100 : 0}%"></i></span><small class="muted">${pct(r.share)}</small></th><td class="n" data-label="GMV">${rpFull(r.gmv)}</td>
             <td class="n" data-label="${cmp ? 'vs ' + esc(cmp.label) : 'Perubahan'}">${old == null ? '<span class="muted">-</span>' : old > 0 ? chg(r.gmv, old) : old === 0 ? '<span class="muted">baru ber-GMV</span>' : `<span class="muted">pembanding ${rp(old)}</span>`}</td></tr>`; }).join('')}
         </tbody></table></div>` : '<p class="muted">Belum ada creator dengan GMV di periode ini.</p>'}
       <p class="cap"><a href="${hrefFor('creator')}">Lihat semua creator</a></p></section>`;
@@ -1814,8 +1826,8 @@
     const html = `${warningBanner(mo)}
       ${hero}
       <section class="q"><h2>Konten dan creator</h2><div class="kgrid">${boxes}</div></section>
-      ${topHTML}
-      ${bestVideosHTML(...monthSpan(mo, w))}
+      <div class="duo">${topHTML}
+      ${bestVideosHTML(...monthSpan(mo, w))}</div>
       <div class="cols c21 cardrow">
         ${gmvChart}
         <section class="q"><h2>Tren GMV per bulan${info(`Sejak ${S.data.months[0].label}. Garis pendek = target bulan.`)}</h2>
@@ -1891,8 +1903,8 @@
     const kContent = (kind, label, real, key, target, pReal, ok) => {
       if (real == null) return `<div class="kbox"><div class="k">${label}</div><div class="v muted">-</div><div class="ksub">Rincian ${kind === 'sv' ? 'video' : 'sesi live'} di sheet tidak terbaca, jadi angkanya belum tersedia (bukan berarti 0).</div></div>`;
       const r = target ? real / target : null;
-      return `<div class="kbox"><div class="k">${label}</div><div class="v">${int(real)}</div><div class="cmp">${vs(real, PR ? pReal : 0, ok)}</div>
-        <div class="kst">${target ? `${statusTag(r, false)} <span>${pct(r)} dari target periode (estimasi)</span>` : '<span class="muted">Belum ada target</span>'}</div></div>`;
+      return `<div class="kbox"><div class="k">${label}${target ? `<span class="kbadge s-${statusOf(r)}">${STATUS_TEXT[statusOf(r)]}</span>` : ''}</div><div class="v">${int(real)}</div><div class="cmp">${vs(real, PR ? pReal : 0, ok)}</div>
+        <div class="kst">${target ? `<span>${pct(r)} dari target periode (estimasi)</span>` : '<span class="muted">Belum ada target</span>'}</div></div>`;
     };
     const kCreator = (label, v, old, sub, href) => `<div class="kbox"><div class="k">${label}</div><div class="v">${int(v)}${postOK ? '' : ' <span class="vmin">terkonfirmasi</span>'}</div>
         <div class="cmp">${postOK ? vs(v, old) : '<span class="muted">Pembanding ditahan: sebagian status posting belum diketahui</span>'}</div><div class="ksub">${sub}</div>
@@ -1909,9 +1921,9 @@
     const topCr = P.rows.filter((r) => r.gmv > 0).sort((a, b) => b.gmv - a.gmv || a.u.localeCompare(b.u)).slice(0, 10);
     const topHTML = `<section class="q"><h2>Top 10 creator${info(`Peringkat GMV ${tag} dari data harian (SC + TAP). GMV sama diurutkan menurut abjad. Share = porsi dari total GMV periode ini. Perubahan dibanding ${ptag}.`)}</h2>
       ${topCr.length ? `<div class="tablewrap"><table class="ctable"><caption class="sr">Top 10 creator</caption>
-        <thead><tr><th>Creator</th><th class="n">GMV</th><th class="n">Share</th><th class="n">${PR ? 'vs ' + esc(ptag) : 'Perubahan'}</th></tr></thead><tbody>
+        <thead><tr><th>Creator</th><th class="n">GMV</th><th class="n">${PR ? 'vs ' + esc(ptag) : 'Perubahan'}</th></tr></thead><tbody>
         ${topCr.map((r, k) => { const old = oldMap ? (oldMap.get(r.u.toLowerCase()) || 0) : null;
-          return `<tr><th scope="row"><span class="muted">${k + 1}.</span> <a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a></th><td class="n" data-label="GMV">${rpFull(r.gmv)}</td><td class="n" data-label="Share">${pct(r.share)}</td>
+          return `<tr><th scope="row"><span class="muted">${k + 1}.</span> <a href="${hrefFor('creator', { q: r.u })}">${esc(r.u)}</a><span class="shbar"><i style="width:${topCr[0] ? r.gmv / topCr[0].gmv * 100 : 0}%"></i></span><small class="muted">${pct(r.share)}</small></th><td class="n" data-label="GMV">${rpFull(r.gmv)}</td>
             <td class="n" data-label="${PR ? 'vs ' + esc(ptag) : 'Perubahan'}">${old == null ? '<span class="muted">-</span>' : old > 0 ? chg(r.gmv, old) : '<span class="muted">baru ber-GMV</span>'}</td></tr>`; }).join('')}
         </tbody></table></div>` : '<p class="muted">Belum ada creator dengan GMV di periode ini.</p>'}
       <p class="cap"><a href="${hrefFor('creator')}">Lihat semua creator</a></p></section>`;
@@ -1938,8 +1950,8 @@
     const html = `${warningBanner(mo)}
       ${hero}
       <section class="q"><h2>Konten dan creator</h2><div class="kgrid">${boxes}</div></section>
-      ${topHTML}
-      ${bestVideosHTML(R.a, R.b)}
+      <div class="duo">${topHTML}
+      ${bestVideosHTML(R.a, R.b)}</div>
       <div class="cols c21 cardrow">
         ${gmvChart}
         <section class="q"><h2>Tren GMV per bulan${info(`Sejak ${S.data.months[0].label}. Garis pendek = target bulan.`)}</h2>
