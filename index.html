@@ -2525,7 +2525,12 @@
       // LS/SV/SL/video/live periode pembanding (null = rincian konten pembanding tidak terbaca)
       for (const k of ['ls', 'sv', 'sl', 'vid', 'live']) r['o' + k] = oldMap ? (o ? o[k] : 0) : null;
     }
-    let rows = P.rows.filter((r) => statusMatch(status, r) && (!ch || r.main === ch) && (!q || r.u.toLowerCase().includes(q)));
+    // Active = punya GMV atau konten di periode ini; New = belum pernah ada di roster bulan-bulan sebelumnya (user 10 Des 2026)
+    const seen = new Set(S.data.months.slice(0, i).flatMap((m) => (m._c || []).map((c) => c.u.toLowerCase())));
+    for (const r of P.rows) { r.aktif = r.gmv > 0 || r.konten > 0; r.baru = !seen.has(r.u.toLowerCase()); }
+    const seg = sp.get('seg') || '', segMatch = (r) => !seg || (seg === 'aktif' ? r.aktif : seg === 'nonaktif' ? !r.aktif : seg === 'new' ? r.baru : !r.baru);
+    const nAkt = P.rows.filter((r) => r.aktif).length, nNew = P.rows.filter((r) => r.baru).length;
+    let rows = P.rows.filter((r) => statusMatch(status, r) && segMatch(r) && (!ch || r.main === ch) && (!q || r.u.toLowerCase().includes(q)));
     rows.sort((a, b) => {
       const x = a[sortKey], y = b[sortKey];
       if (typeof x === 'string') return dir * x.localeCompare(y);
@@ -2606,7 +2611,7 @@
     const body = view.map((r) => {
       const open = S.open.has(r.u);
       const id = 'd-' + r.u.replace(/[^a-z0-9]/gi, '_');
-      let tr = `<tr><td><button type="button" class="rowbtn" data-toggle="${esc(r.u)}" aria-expanded="${open}" aria-controls="${id}">${ICON.caret}${esc(r.u)}</button><br>
+      let tr = `<tr><td><button type="button" class="rowbtn" data-toggle="${esc(r.u)}" aria-expanded="${open}" aria-controls="${id}">${ICON.caret}${esc(r.u)}</button> <span class="tag">${r.baru ? 'New' : 'Existing'}</span> <span class="tag">${r.aktif ? 'Active' : 'Non-active'}</span><br>
           <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">Buka TikTok</a></td>
         <td>${STATUS_LABEL[r.status]}</td><td class="n">${rpFull(r.gmv)}</td>
         ${withOld ? `<td class="n">${rpFull(r.old)}</td><td class="n">${r.old > 0 ? chg(r.gmv, r.old) : r.gmv > 0 ? '<span class="muted">baru ber-GMV</span>' : '<span class="muted">-</span>'}</td>` : ''}
@@ -2644,6 +2649,12 @@
         ${[...STATUS_KEYS, ...(P.takTahu ? ['tak-tahu'] : [])]
           .map((k) => statBtn(k, { 'post-gmv': P.postGmv, 'tanpa-gmv': P.tanpaGmv, 'gmv-tanpa-posting': P.gmvNoPost, belum: P.belum, 'tak-tahu': P.takTahu }[k], STATUS_LABEL[k])).join('')}
       </div>
+      <div class="stats" style="margin-top:10px">${[
+        ['aktif', nAkt, L2('Creator active', 'Active creators'), L2('Punya GMV atau konten (video/live) di periode ini.', 'Has GMV or content (video/live) in this period.')],
+        ['nonaktif', P.rows.length - nAkt, L2('Creator non-active', 'Non-active creators'), L2('Tidak punya GMV dan tidak punya konten di periode ini.', 'No GMV and no content in this period.')],
+        ['new', nNew, 'New', L2('Belum pernah ada di roster bulan-bulan sebelumnya.', 'Not in any earlier month roster.')],
+        ['existing', P.rows.length - nNew, 'Existing', L2('Sudah ada di roster bulan sebelumnya.', 'Already in an earlier month roster.')],
+      ].map(([v, n, t, h]) => `<button type="button" class="stat" data-set="seg" data-val="${seg === v ? '' : v}" aria-pressed="${seg === v}" title="${esc(h)}"><b>${int(n)}</b><span>${t}</span></button>`).join('')}</div>
       ${sc.html}
       ${donut}
       ${board}
