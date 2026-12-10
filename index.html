@@ -2266,9 +2266,10 @@
     const need = tG && remain > 0 ? Math.max(0, tG - gmv) / remain : null;
 
     // ---- 1) landing bulan ini ----
-    const card = (lab, val, sub, ratio) => `<div class="pcard"><small>${lab}</small><b>${val}</b>${ratio != null ? statusTag(ratio) : ''}${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const card = (lab, val, sub, ratio, pace) => `<div class="pcard"><small>${lab}</small><b>${val}</b>${ratio != null ? statusTag(ratio) : ''}${pace ? `<small class="pace"><strong>${pace}</strong></small>` : ''}${sub ? `<small>${sub}</small>` : ''}</div>`;
     const cards = [
-      card(mo._complete ? 'Realisasi akhir bulan' : `Realisasi s.d. ${lastDay} ${esc(bln)}`, rpFull(gmv), tG ? `Target bulan ${rpFull(tG)}` : 'Sheet belum punya target GMV bulan ini', tG ? gmv / tG : null),
+      card(mo._complete ? 'Realisasi akhir bulan' : `Realisasi s.d. ${lastDay} ${esc(bln)}`, rpFull(gmv), tG ? `Target bulan ${rpFull(tG)}` : 'Sheet belum punya target GMV bulan ini', tG ? gmv / tG : null,
+        `Pace aktual ${rpFull(avg)} per hari`),  // pace aktual langsung terlihat (user 10 Des 2026)
       !mo._complete && card('Landing: pace rata-rata', rpFull(landAvg), `${rpFull(avg)} per hari × ${dim} hari`, tG ? landAvg / tG : null),
       landRecent != null && card('Landing: pace 7 hari terakhir', rpFull(landRecent), `${rpFull(recent)} per hari (7 hari terakhir)`, tG ? landRecent / tG : null),
       need != null && card('GMV harian yang dibutuhkan', rpFull(need), `${remain} hari tersisa · ${avg > 0 ? (need / avg).toFixed(1).replace('.', ',') + '× rata-rata sekarang' : ''}`, null),
@@ -4627,7 +4628,7 @@
     ['Data s.d. {}, sisa {} hari.', 'Data through {1}, {2} days left.'], ['Bulan sudah selesai ({}).', 'Month finished ({1}).'], ['Proyeksi landing {}', 'Landing projection {1}'],
     ['Kalau laju sekarang berlanjut, {} mendarat di {} ({} dari target), sudah di atas target.', 'If the current pace continues, {1} lands at {2} ({3} of target), already above target.'],
     ['Kalau laju sekarang berlanjut, {} mendarat di {} ({} dari target), kurang {}.', 'If the current pace continues, {1} lands at {2} ({3} of target), short by {4}.'],
-    ['Target bulan {}', 'Monthly target {1}'], ['{} per hari × {} hari', '{1} per day × {2} days'], ['{} per hari (7 hari terakhir)', '{1} per day (last 7 days)'],
+    ['Target bulan {}', 'Monthly target {1}'], ['{} per hari × {} hari', '{1} per day × {2} days'], ['Pace aktual {} per hari', 'Actual pace {1} per day'], ['{} per hari (7 hari terakhir)', '{1} per day (last 7 days)'],
     ['{} hari tersisa', '{1} days left'], ['{}× rata-rata sekarang', '{1}× the current average'], ['Target {} (Rp juta)', 'Target {1} (Rp million)'], ['Target {}', 'Target {1}'],
     [/^Kosong = pakai target bulan ini(.*)\.$/, (m, x) => 'Empty = uses this month\'s target' + x + '.'],
     ['Plan {}: siapa yang di-push', 'Plan {1}: who to push'], ['Dasar (landing {})', 'Baseline (landing {1})'], ['+{} dari dasar', '+{1} on the baseline'], ['{} per hari · {} hari', '{1} per day · {2} days'],
