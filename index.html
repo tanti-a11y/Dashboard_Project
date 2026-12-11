@@ -3340,9 +3340,10 @@
     const metric = PETA_UKUR[sp.get('ukur')] ? sp.get('ukur') : '';
     const [mLabel, mVal, mFmt] = PETA_UKUR[metric];
     const blank = (name) => ({ name, n: 0, act: 0, gmv: 0, ls: 0, sv: 0, sl: 0 });
-    const by = new Map(), unk = blank('Provinsi belum terbaca');
+    const by = new Map(), unk = blank('Provinsi belum terbaca'), unkList = [];
     for (const r of P.rows) {
-      const name = prov[r.u.toLowerCase().replace(/^@/, '')];
+      const key = r.u.toLowerCase().replace(/^@/, '').trim(), name = prov[key];
+      if (!name) unkList.push({ u: r.u, gmv: r.gmv, why: key in prov ? 'alamat' : 'list' });
       const b = name ? (by.get(name) || by.set(name, blank(name)).get(name)) : unk;
       b.n++; b.gmv += r.gmv; b.ls += r.ls; b.sv += r.sv; b.sl += r.sl; if (r.gmv > 0) b.act++;
     }
@@ -3370,7 +3371,13 @@
       ${stat('Total GMV', rp(P.gmv), `${int(P.berGmv)} creator ber-GMV`)}
       ${stat('Creator terpetakan', int(mapped), `${int(rows.length)} provinsi dari 38`)}
       ${stat('Di luar Pulau Jawa', int(outside), `${pct(mapped ? outside / mapped : null)} dari creator terpetakan`)}</div>
-      <p class="cap">${esc(noList)}</p></section>
+      <p class="cap">${esc(noList)}</p>${unkList.length ? (() => {
+        const nList = unkList.filter((x) => x.why === 'list').length, nAddr = unkList.length - nList;
+        const sorted = unkList.sort((a, b) => (a.why === b.why ? b.gmv - a.gmv || a.u.localeCompare(b.u) : a.why === 'list' ? -1 : 1));
+        return `<details class="unk"><summary>${L2('Cek kelengkapan', 'Completeness check')}: ${int(nList)} ${L2('username tidak ada di daftar creator', 'usernames not in any creator list')} · ${int(nAddr)} ${L2('alamat tidak terbaca', 'unreadable addresses')}</summary>
+          <p class="cap">${L2(`Sumber alamat: ${(S.data.creatorProv.tabs || []).map(esc).join(', ')}. Tambahkan username ke tab [Kumulatif] Creator List Blood, atau lengkapi baris "Provinsi :" / "Kab/Kota :" / "Kode Pos :" di kolom Alamat.`, `Address sources: ${(S.data.creatorProv.tabs || []).map(esc).join(', ')}. Add the username to [Kumulatif] Creator List Blood, or fill in "Provinsi :" / "Kab/Kota :" / "Kode Pos :" in the Alamat column.`)}</p>
+          <div class="tw" style="max-height:360px;overflow:auto"><table><thead><tr><th>#</th><th>Username</th><th>${L2('Masalah', 'Issue')}</th><th class="n">GMV</th></tr></thead><tbody>
+          ${sorted.map((x, k) => `<tr><td class="n">${k + 1}</td><td>${esc(x.u)}</td><td>${x.why === 'list' ? L2('Tidak ada di daftar creator', 'Not in creator list') : L2('Alamat tidak terbaca', 'Address unreadable')}</td><td class="n">${rpFull(x.gmv)}</td></tr>`).join('')}</tbody></table></div></details>`; })() : ''}</section>
       <section class="q"><div class="peta-dl"><h2 style="margin:0">Sebaran creator per provinsi · ${esc(per)}</h2>
         <div class="chips" role="group" aria-label="Ukuran">${Object.entries(PETA_UKUR).map(([k, [t]]) => `<button type="button" class="chip" data-set="ukur" data-val="${k}" aria-pressed="${k === metric}">${t}</button>`).join('')}</div></div>
         <p class="cap">Makin gelap = makin banyak ${esc(mLabel.toLowerCase())}. Ikut filter bulan, minggu dan tanggal di atas. Alamat tidak ditampilkan.</p>

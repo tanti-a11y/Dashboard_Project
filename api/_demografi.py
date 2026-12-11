@@ -255,7 +255,27 @@ def build_roster(months, titles, batch, quote):
 # Tab "Kreator List <bulan>" (header "Username tiktok", "Alamat lengkap"). Hasil: {username: provinsi | None}; teks alamat
 # tidak pernah keluar dari server. Angka creator & GMV dihitung di browser dari baris creator periode terpilih, jadi sama
 # dengan halaman Creator saat filter bulan/minggu/tanggal diubah.
-LIST_RX = re.compile(r'^\s*kreator list', re.I)
+LIST_RX = re.compile(r'^\s*(kreator list|\[kumulatif\] creator list)', re.I)  # Kumulatif dibaca lebih dulu (user 11 Des 2026)
+
+# kode pos -> provinsi (2 digit awal; cadangan terakhir kalau provinsi & kota tidak terbaca)
+POS2 = {}
+for _rng, _prov in [((10, 14), 'DKI Jakarta'), ((15, 15), 'Banten'), ((42, 42), 'Banten'), ((16, 17), 'Jawa Barat'), ((40, 41), 'Jawa Barat'),
+                    ((43, 46), 'Jawa Barat'), ((50, 54), 'Jawa Tengah'), ((56, 59), 'Jawa Tengah'), ((55, 55), 'DI Yogyakarta'),
+                    ((60, 69), 'Jawa Timur'), ((20, 22), 'Sumatera Utara'), ((23, 24), 'Aceh'), ((25, 27), 'Sumatera Barat'), ((28, 28), 'Riau'),
+                    ((29, 29), 'Kepulauan Riau'), ((30, 32), 'Sumatera Selatan'), ((33, 33), 'Kepulauan Bangka Belitung'), ((34, 35), 'Lampung'),
+                    ((36, 37), 'Jambi'), ((38, 39), 'Bengkulu'), ((70, 72), 'Kalimantan Selatan'), ((73, 74), 'Kalimantan Tengah'),
+                    ((75, 76), 'Kalimantan Timur'), ((77, 77), 'Kalimantan Utara'), ((78, 79), 'Kalimantan Barat'), ((80, 82), 'Bali'),
+                    ((83, 84), 'Nusa Tenggara Barat'), ((85, 87), 'Nusa Tenggara Timur'), ((90, 92), 'Sulawesi Selatan'), ((93, 93), 'Sulawesi Tenggara'),
+                    ((94, 94), 'Sulawesi Tengah'), ((95, 95), 'Sulawesi Utara'), ((96, 96), 'Gorontalo'), ((97, 97), 'Maluku'), ((98, 99), 'Papua')]:
+    for _k in range(_rng[0], _rng[1] + 1):
+        POS2[_k] = _prov
+
+
+def _postal_province(text):
+    t = str(text)
+    m = re.search(r'(?im)kode\s*pos[^\d\n]*(\d{5})', t) or (re.findall(r'(?<!\d)(\d{5})(?!\d)', t) or [None])[-1]
+    code = m.group(1) if hasattr(m, 'group') else m
+    return POS2.get(int(code[:2])) if code else None
 
 
 def _city_province(text):
@@ -284,7 +304,7 @@ def _city_province(text):
 
 def creator_provinces(titles, batch, quote):
     """-> {'prov': {username: provinsi|None}, 'tabs': [...]} atau None kalau tab daftar creator tidak ada."""
-    tabs = [t for t in titles if LIST_RX.match(t)]
+    tabs = sorted((t for t in titles if LIST_RX.match(t)), key=lambda t: 0 if 'kumulatif' in t.lower() else 1)
     if not tabs:
         return None
     out, used = {}, []
@@ -304,7 +324,7 @@ def creator_provinces(titles, batch, quote):
             if not u:
                 continue
             a = r[ai] if ai < len(r) else ''
-            p = (province_of(a) or _city_province(a)) if str(a).strip() else None
+            p = (province_of(a) or _city_province(a) or _postal_province(a)) if str(a).strip() else None
             if p or u not in out:
                 out[u] = p or out.get(u)
     return {'prov': out, 'tabs': used}
