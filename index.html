@@ -921,6 +921,7 @@
           ls += c.sc[i] + c.tap[i]; sv += c.sc[i + 1] + c.tap[i + 1]; sl += c.sc[i + 2] + c.tap[i + 2];
           vid += c.vid[w.n - 1]; live += c.live[w.n - 1];
         }
+        for (const a of Object.values(mo.vbExtra || {})) vid += (a || Z5)[w.n - 1] || 0;  // VIDEO BANK di luar roster
         return { ...w, ls, sv, sl, total: ls + sv + sl, vid: mo._vidOK ? vid : null, live: mo._liveOK ? live : null };
       });
       // GMV minggu yang belum tersedia di sumber (NPURE: semua sel kolom minggu itu kosong) -> null, bukan 0;
@@ -1222,8 +1223,10 @@
     const rows = [...roster].map(([k, info]) => row(k, info, false));
     const extra = [...tot.keys()].filter((k) => !roster.has(k)).map((k) => row(k, { u: k, c: null, err: 0 }, true)).filter((r) => r.gmv);
     noUser -= sum(rows.map((r) => r.gmv)) + sum(extra.map((r) => r.gmv));  // GMV baris tanpa username di rentang ini
+    // nr: di luar roster, tanpa GMV, punya video (Hansaplast: VIDEO BANK semua creator); hanya untuk halaman Konten
+    const nr = [...tot.keys()].filter((k) => !roster.has(k)).map((k) => row(k, { u: k, c: null, err: 0 }, true)).filter((r) => !r.gmv && r.vid > 0);
     return { ...summarize([], rows, vOKm && ms.every((m) => !(m.contentPartial && m.contentPartial.video)), lOKm && ms.every((m) => !(m.contentPartial && m.contentPartial.live))),
-      extra, ms, noUser: Math.max(0, Math.round(noUser)) };
+      extra, nr, ms, noUser: Math.max(0, Math.round(noUser)) };
   }
   // rentang halaman Creator: ?dari=&sampai= (default = minggu/bulan terpilih), pembanding ?pdari=&psampai=
   // (default = tanggal yang sama bulan lalu). null = bulan ini tanpa data harian -> halaman tetap per minggu seperti dulu.
@@ -1638,6 +1641,15 @@
   // ---------- tabel performa konten (Ringkasan & Konten) ----------
   // Capaian periode dan progres bulanan dipisah supaya tidak ada dua persen yang bercampur.
   // rata-rata per creator yang punya konten jenis itu (user 4 Des 2026)
+  // Hansaplast (user 21 Des 2026): hitungan konten = semua creator VIDEO BANK. Creator di luar roster hanya ikut hitungan
+  // konten (halaman Konten), tidak ikut GMV roster, status posting, maupun halaman lain.
+  function nrRows(mo, ws) {
+    return Object.entries(mo.vbExtra || {})
+      .map(([u, a]) => { const vid = sum(ws.map((n) => (a || Z5)[n - 1] || 0)); return { u, vid, live: 0, konten: vid, gmv: 0, ls: 0, sv: 0, sl: 0, extra: true }; })
+      .filter((r) => r.vid > 0);
+  }
+  const kontenRows = (P) => [...P.rows, ...(P.extra || []), ...(P.nr || [])];
+  function kontenP(P, nr) { return { ...P, nr, rows: [...P.rows, ...nr], vid: P.vid == null ? null : P.vid + sum(nr.map((r) => r.vid)) }; }
   function perCreator(rows, k, label) {
     const n = rows.filter((r) => r[k] > 0).length;
     const v = nf1.format(sum(rows.map((r) => r[k] || 0)) / n);
@@ -3160,7 +3172,7 @@
     const COLS = [['vid', 'Jumlah SV', 'sv'], ['sv', 'GMV SV', 'sv'], ['live', 'Jumlah LS', 'ls'], ['dur', 'Durasi LS (jam:menit)', 'ls'], ['ls', 'GMV LS', 'ls']]
       .filter(([k, , g]) => !(nl && (k === 'live' || k === 'dur')) && (jenis === 'sv' ? g === 'sv' : jenis === 'live' ? g === 'ls' : true));
     const ks = COLS.map((c) => c[0]);
-    const rows = [...P.rows, ...P.extra].filter((r) => ks.some((k) => r[k]));
+    const rows = kontenRows(P).filter((r) => ks.some((k) => r[k]));
     const sk0 = (sp.get('sort') || '').replace(/^k-/, ''), sk = sk0 === 'u' || ks.includes(sk0) ? sk0 : '', dir = sp.get('dir') === 'asc' ? 1 : -1;
     rows.sort((a, b) => (sk === 'u' ? dir * a.u.localeCompare(b.u) : sk ? dir * ((a[sk] ?? -1) - (b[sk] ?? -1))
       : ks.reduce((t, k) => t + (k === 'sv' || k === 'ls' ? (b[k] || 0) - (a[k] || 0) : 0), 0)) || a.u.localeCompare(b.u));
@@ -3206,7 +3218,9 @@
   }
   function pageKontenRange(mo, i, w, sp, R) {
     const jenis = noLive() ? 'sv' : sp.get('jenis') || '', q = (sp.get('q') || '').toLowerCase().trim();
-    const P = R.P, PR = R.PR, tag = rangeText(R.a, R.b), ptag = rangeText(R.pa, R.pb);
+    // hitungan konten = roster + creator di luar roster (ber-GMV & hanya video); GMV tetap seperti semula
+    const allK = (X) => X && { ...X, rows: kontenRows(X), vid: X.vid == null ? null : sum(kontenRows(X).map((r) => r.vid || 0)) };
+    const P = allK(R.P), PR = allK(R.PR), tag = rangeText(R.a, R.b), ptag = rangeText(R.pa, R.pb);
     if (!P) return warningBanner(mo) + '<div class="state"><p class="muted">Data harian rentang ini tidak bisa dibaca.</p></div>';
     const vs = (cur, old, ok = true) => (!PR ? '<span class="muted">Belum ada pembanding</span>'
       : !ok ? '<span class="muted">Pembanding tidak tersedia: sebagian rincian tidak terbaca</span>'
@@ -3216,12 +3230,12 @@
       : `<div class="kbox"><div class="k">${label}</div><div class="v">${int(real)}</div>${perCreator(P.rows, kind === 'sv' ? 'vid' : 'live', kind === 'sv' ? 'SV' : 'Sesi LS')}<div class="cmp">${vs(real, pReal, !PR || pReal != null)}</div>
         <div class="kst">${target ? `${statusTag(real / target, false)} <span>${pct(real / target)} dari target periode (estimasi)</span>` : '<span class="muted">Belum ada target</span>'}</div></div>`);
     const boxes = [jenis !== 'live' && kbox('sv', 'Video SV', P.vid, PR && PR.vid, proTarget(R, 'sv')), jenis !== 'sv' && kbox('live', 'Sesi live', P.live, PR && PR.live, proTarget(R, 'ls'))].filter(Boolean).join('');
-    const us = (RR) => [...RR.rows, ...RR.extra].filter((r) => !q || r.u.toLowerCase().includes(q)).map((r) => r.u.toLowerCase());
+    const us = (RR) => RR.rows.filter((r) => !q || r.u.toLowerCase().includes(q)).map((r) => r.u.toLowerCase());
     const key = jenis === 'sv' ? 'vid' : jenis === 'live' ? 'live' : 'konten';
     const topNA = (key === 'vid' && P.vid == null) || (key === 'live' && P.live == null) || (key === 'konten' && (P.vid == null || P.live == null));
     const topC = topNA ? [] : P.rows.filter((r) => r[key] > 0 && (!q || r.u.toLowerCase().includes(q))).sort((a, b) => b[key] - a[key] || a.u.localeCompare(b.u)).slice(0, 10);
     const html = `${warningBanner(mo)}
-      <section class="q" style="margin-top:0"><h2>Performa konten${info('Jumlah video SV dan sesi live dari data harian untuk creator di roster. Target periode = target bulan dibagi rata per hari (perkiraan, bukan target resmi). Pembanding = periode di kotak Pembanding.')}</h2>
+      <section class="q" style="margin-top:0"><h2>Performa konten${info('Jumlah video SV dan sesi live dari data harian' + (mo.vbExtra ? ' untuk semua creator di tab VIDEO BANK' : ' untuk creator di roster') + '. Target periode = target bulan dibagi rata per hari (perkiraan, bukan target resmi). Pembanding = periode di kotak Pembanding.')}</h2>
         <p class="cap">${esc(tag)}${PR ? ` vs ${esc(ptag)}` : ''}</p><div class="kgrid">${boxes}</div></section>
       <section class="q"><h2>Konten per hari${q ? ` · "${esc(q)}"` : ''}</h2>
         <p class="cap">${esc(tag)}${PR ? ` vs ${esc(ptag)}` : ''}</p>
@@ -3240,9 +3254,9 @@
   function pageKonten(mo, i, w, sp) {
     const jenis = noLive() ? 'sv' : sp.get('jenis') || '', q = (sp.get('q') || '').toLowerCase().trim();
     if (isCustom(sp)) { const R = creatorRange(mo, w, sp); if (R) return pageKontenRange(mo, i, w, sp, R); }
-    const P = periodSummary(mo, w);
+    const P0 = periodSummary(mo, w), P = kontenP(P0, nrRows(mo, P0.ws));
     if (w && !mo.gmvAvail && P.vid === 0 && P.live === 0 && P.gmv === 0) return warningBanner(mo) + emptyWeek(mo, w);
-    const cs = mo._c.filter((c) => !q || c.u.toLowerCase().includes(q));
+    const cs = [...mo._c, ...Object.entries(mo.vbExtra || {}).map(([u, a]) => ({ u, vid: a || Z5, live: Z5 }))].filter((c) => !q || c.u.toLowerCase().includes(q));
     const perWeek = mo._wk.map((x) => ({ label: x.label, vid: mo._vidOK ? sum(cs.map((c) => c.vid[x.n - 1])) : null,
       live: mo._liveOK ? sum(cs.map((c) => c.live[x.n - 1])) : null }));
     const frac = w ? dayFrac(mo, [w]) : (mo._complete ? 1 : dayFrac(mo, P.ws));
@@ -3276,7 +3290,7 @@
         ${q ? `<p class="cap"><b>Tabel ini untuk semua creator di roster</b>, tidak ikut pencarian "${esc(q)}".</p>` : ''}
         ${diffNote ? `<p class="cap">${esc(diffNote)}${q ? ' (semua creator di roster)' : ''}</p>` : ''}</section>
       <section class="q"><h2>Konten per minggu${q ? ` · "${esc(q)}"` : ''}</h2>
-        <p class="cap">${w ? `<b>Grafik menampilkan semua minggu ${esc(mo.short)}</b>, tidak hanya W${w}. ` : ''}Hanya creator yang terdaftar di roster ${esc(mo.label)}.</p>
+        <p class="cap">${w ? `<b>Grafik menampilkan semua minggu ${esc(mo.short)}</b>, tidak hanya W${w}. ` : ''}${mo.vbExtra ? 'Semua creator di tab VIDEO BANK.' : `Hanya creator yang terdaftar di roster ${esc(mo.label)}.`}</p>
         ${legendHTML(legend)}
         <div class="chartbox"><canvas id="ch-content" role="img" aria-label="Jumlah video dan sesi live per minggu"></canvas></div></section>
       <section class="q"><div class="cols c11">

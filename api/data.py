@@ -366,7 +366,7 @@ def daily_block(gmv_rows, yr, mm, videos, lives, roster):
     content = {}
     for k, rows in ((0, videos), (1, lives)):
         for y, m_, d, u, c, ex, *_ in rows:
-            if (y, m_) == (yr, mm) and u in roster and 1 <= d <= dim and c:
+            if (y, m_) == (yr, mm) and (roster is None or u in roster) and 1 <= d <= dim and c:
                 x = content.setdefault(u, {}).setdefault(d, [0, 0, 0])
                 x[k] += c
                 if k:  # durasi live (menit) di elemen ke-3
@@ -656,8 +656,8 @@ def build(titles, batch, brand='cussons', aff=None):
             if phasing_bad:
                 warnings.append(f'Target di tab PHASING bukan angka ({", ".join(phasing_bad[:5])}); '
                                 'bagian itu ditampilkan tanpa target.')
-            official = {'gmv': num_or_none(cell(cell(cp, 6), 13)), 'sv': num_or_none(cell(cell(cp, 4), 5)),
-                        'ls': None, 'acquire': None}
+            # jumlah video SV = VIDEO BANK (semua creator), bukan sel F5 (user 21 Des 2026)
+            official = {'gmv': num_or_none(cell(cell(cp, 6), 13)), 'sv': None, 'ls': None, 'acquire': None}
         else:
             target, official = perf_figures(summary, weekly, perf_tab, f'Performance {BULAN_ID[mm]}', warnings,
                                             ' VIDEO BANK', 'LIVE STREAMING')
@@ -737,7 +737,15 @@ def build(titles, batch, brand='cussons', aff=None):
         vid_cat = {}
         # cerr: username -> bitmask jenis konten yang rinciannya tidak lengkap (1 video, 2 live; sel jumlah/tanggal error)
         cerr = {u: (1 if u in date_err[1] else 0) | (2 if u in date_err[2] else 0) for u in creators}
+        # Hansaplast (user 21 Des 2026): jumlah konten = semua creator di VIDEO BANK; creator di luar roster -> vb_extra
+        # (hanya hitungan video per minggu, tanpa GMV roster)
+        vb_extra = {}
         for y, m_, d, u, c, pid, bad_at in videos:
+            if hansa and (y, m_) == (yr, mm) and u not in creators:
+                wk = week_of_day(weeks, d)
+                if wk:
+                    vb_extra.setdefault(u, [0] * 5)[wk - 1] += c
+                continue
             if (y, m_) == (yr, mm) and u in creators:
                 wk = week_of_day(weeks, d)
                 if wk:
@@ -809,7 +817,7 @@ def build(titles, batch, brand='cussons', aff=None):
             p_weeks, p_weekly, p_probs, p_support = product_weekly(wrows, yr, mm)
             daily = daily_block([(cell(r, C['user']), date_of(r), num(cell(r, C['ls'])), num(cell(r, C['sv'])),
                                   num(cell(r, C['sl'])), cell(r, C['pid']), num(cell(r, C['qty'])))
-                                 for r in gab_vals[mm]], yr, mm, videos, lives, creators)
+                                 for r in gab_vals[mm]], yr, mm, videos, lives, None if hansa else creators)
         elif hansa:
             src = None  # bulan tanpa tab Summary: tanpa data produk & harian
         else:
@@ -847,6 +855,7 @@ def build(titles, batch, brand='cussons', aff=None):
             'creators': [[c[0], c[1], c[2], compact(c[3]), compact(c[4]), compact(c[5]), compact(c[6]), cerr[k]]
                          for k, c in creators.items()],
             'videoByCat': vid_cat,
+            'vbExtra': vb_extra if hansa else None,  # Hansaplast: username di luar roster -> video per minggu (VIDEO BANK)
             'products': product_rows_out(products, p_weekly),
             # produk per minggu (Tahap 3): kalender minggu produk, dukungan ('ok' / 'no-dates' / 'bad-calendar'),
             # jumlah baris bermasalah (bukan nilai bersih) -> pembanding mingguan ditahan bila ada
