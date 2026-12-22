@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler
 sys.path.insert(0, os.path.dirname(__file__))
 import _auth  # noqa: E402
 import _demografi  # noqa: E402
+import _seeding  # noqa: E402
 import _external  # noqa: E402
 import category  # noqa: E402
 
@@ -1504,6 +1505,15 @@ def build_npure(titles, batch, doc_title, brand='npure'):
                 extra['creatorProv'] = cp
         except Exception:  # noqa: BLE001 -- peta gagal tidak boleh menjatuhkan dashboard; isi sheet tidak ikut ke log
             print('[creatorProv] error', file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+        # Tracker Seeding Sample (user 22 Des 2026): SOW 2 SV + 1 LS per paket sejak Tgl Diterima
+        try:
+            sd = _seeding.build(titles, batch, quote, videos, lives, yr, serial_date, live_minutes,
+                                (extra.get('creatorProv') or {}).get('wa'))
+            if sd:
+                extra['seeding'] = sd
+        except Exception:  # noqa: BLE001
+            print('[seeding] error', file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
 
     return {'generatedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'months': out_months, **extra,
