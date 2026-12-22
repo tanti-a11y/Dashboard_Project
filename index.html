@@ -289,6 +289,7 @@
   .rowbtn svg{transition:transform 120ms}
   .rowbtn[aria-expanded="true"] svg{transform:rotate(90deg)}
   td a.tt{font-size:12px;color:var(--muted)}
+  td a.tt.wa{color:#128c4a;margin-left:6px}
   tr.detail td{background:var(--bg)}
   .mini{width:100%;font-size:13px}
   /* penanda periode di tabel Creator: biru = periode ini, oranye = bulan lalu */
@@ -2681,13 +2682,21 @@
       <small class="muted">${r.vid == null ? '-' : int(r.vid)} video${nl ? '' : ` · ${r.live == null ? '-' : int(r.live)} live`}${r.share ? ` · ${pct(r.share)} GMV` : ''}</small>`; };
     const delta2 = (r) => (!withOld ? '' : r.old > 0 ? `<br><small class="${r.gmv >= r.old ? 'up' : 'down'}">${r.gmv === r.old ? 'tetap' : (r.gmv > r.old ? 'naik ' : 'turun ') + pct(Math.abs(r.gmv / r.old - 1))}</small> <small class="muted">· ${rp(r.old)}</small>`
       : r.gmv > 0 ? '<br><small class="muted">baru ber-GMV</small>' : '');
+    // nomor WA per username dari tab Kreator List / Kumulatif / Seeding (user 22 Des 2026)
+    const WA = (S.data.creatorProv && S.data.creatorProv.wa) || {};
+    // unduh tabel creator (semua baris hasil filter, bukan hanya halaman ini)
+    S.dlc = { name: `Creator_${B().name}_${String(per).replace(/[^\w-]+/g, '_')}${status ? '_' + status : ''}.xlsx`,
+      rows: [['Creator', 'Status', 'New/Existing', 'Active', 'GMV', 'GMV LS', 'GMV SV', 'GMV SL', 'Video', 'Live', 'WhatsApp', 'Link WA', 'TikTok'],
+        ...rows.map((r) => [r.u, STATUS_LABEL[r.status] || r.status, r.baru ? 'New' : 'Existing', r.aktif ? 'Active' : 'Non-active',
+          Math.round(r.gmv || 0), Math.round(r.ls || 0), Math.round(r.sv || 0), Math.round(r.sl || 0), r.vid, r.live,
+          WA[r.u] ? '+' + WA[r.u] : '', WA[r.u] ? 'https://wa.me/' + WA[r.u] : '', 'https://www.tiktok.com/@' + r.u])] };
     const openDaily = [];  // grafik harian baris yang dibuka (digambar setelah HTML terpasang)
     const body = view.map((r) => {
       const open = S.open.has(r.u);
       const id = 'd-' + r.u.replace(/[^a-z0-9]/gi, '_');
       let tr = `<tr><td><button type="button" class="rowbtn" data-toggle="${esc(r.u)}" aria-expanded="${open}" aria-controls="${id}">${ICON.caret}${esc(r.u)}</button><br>
           <span class="pill ${r.baru ? 'p-on' : 'p-off'}">${r.baru ? 'New' : 'Existing'}</span><span class="pill ${r.aktif ? 'p-on' : 'p-off'}">${r.aktif ? 'Active' : 'Non-active'}</span>
-          <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">TikTok</a></td>
+          <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">TikTok</a>${WA[r.u] ? ` <a class="tt wa" href="https://wa.me/${WA[r.u]}" target="_blank" rel="noopener" title="+${WA[r.u]}">WhatsApp</a>` : ''}</td>
         <td><span class="pill t-${r.status}">${STATUS_LABEL[r.status]}</span></td><td class="n"><span class="gmvv">${rpFull(r.gmv)}</span>${delta2(r)}</td><td>${mixBar(r)}</td></tr>`;
       if (open && R) {
         const cid = 'dc-' + openDaily.length;
@@ -2735,7 +2744,8 @@
           ${top10.length ? '<div class="chartbox tall"><canvas id="ch-ctop" role="img" aria-label="Sepuluh creator teratas"></canvas></div>' : topNA ? '<p class="muted">Rincian konten jenis ini di sheet tidak terbaca atau tidak lengkap, jadi peringkatnya belum tersedia.</p>' : `<p class="muted">Belum ada creator dengan ${esc(TOP_LABEL[topKey].toLowerCase())} di periode ini.</p>`}</section>
       ${movesHTML}
       <section class="q" id="ctbl"><h2>${int(rows.length)} creator${status ? ' · ' + STATUS_LABEL[status] : ''}${info(R ? `GMV per creator dari tab ${R.P.ms.map((m) => m.dailySource).filter(Boolean).join(', ')} (SC + TAP), dijumlah di tanggal terpilih. Bulan lalu = periode pembanding. % GMV = GMV creator dibagi total GMV semua creator di periode ini. Klik nama creator untuk grafik dan tabel hariannya.`
-          : 'GMV dari tab Creator Performance (SC + TAP). % GMV = GMV creator dibagi total GMV semua creator di periode ini. Klik nama creator untuk rincian per minggu.')}</h2>
+          : 'GMV dari tab Creator Performance (SC + TAP). % GMV = GMV creator dibagi total GMV semua creator di periode ini. Klik nama creator untuk rincian per minggu.')}
+          <button type="button" class="chip" data-action="dl-creator" style="margin-left:12px">Unduh Excel (.xlsx)</button></h2>
         <div class="frow" style="margin:8px 0 12px;gap:8px 16px;flex-wrap:wrap">
           <div class="fgroup"><span class="flabel">Status</span><div class="chips" role="group" aria-label="Status">${[['', L2('Semua', 'All'), base.length], ...[...STATUS_KEYS, ...(P.takTahu ? ['tak-tahu'] : [])].map((k) => [k, STATUS_LABEL[k], B0[k]])]
             .map(([v, t, n]) => `<button type="button" class="chip" data-set="status" data-val="${v}" aria-pressed="${status === v}"${STATUS_HELP[v] ? ` title="${esc(STATUS_HELP[v])}"` : ''}><span>${t}</span> (${int(n)})</button>`).join('')}</div></div>
@@ -5579,6 +5589,8 @@
       if (S.rpt) { delete RPT_ED[S.rpt.k]; render(); }
     } else if (a === 'dl-konten') {
       if (S.dl) downloadXlsx(S.dl.name, S.dl.rows);
+    } else if (a === 'dl-creator') {
+      if (S.dlc) downloadXlsx(S.dlc.name, S.dlc.rows);
     } else if (a === 'logout') {
       endSession('Kamu sudah keluar.', 'manual');
     }
