@@ -31,6 +31,17 @@ def _norm(v):
 
 
 def parse_tgl(v, year, serial_date):
+    """Tanggal dengan tahun meleset jauh (mis. '19/11/16' terbaca 2016) dianggap tahun sheet (user 22 Des 2026)."""
+    d = _parse_tgl(v, year, serial_date)
+    if d and abs(d.year - year) > 1:
+        try:
+            return d.replace(year=year)
+        except ValueError:  # 29 Feb
+            return None
+    return d
+
+
+def _parse_tgl(v, year, serial_date):
     """'11 Oktober', '3 Desember 2026', '03/12/2026', '2026-12-03' atau serial Sheets -> date; lainnya None."""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return serial_date(v)
