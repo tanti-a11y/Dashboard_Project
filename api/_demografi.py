@@ -255,7 +255,9 @@ def build_roster(months, titles, batch, quote):
 # Tab "Kreator List <bulan>" (header "Username tiktok", "Alamat lengkap"). Hasil: {username: provinsi | None}; teks alamat
 # tidak pernah keluar dari server. Angka creator & GMV dihitung di browser dari baris creator periode terpilih, jadi sama
 # dengan halaman Creator saat filter bulan/minggu/tanggal diubah.
-LIST_RX = re.compile(r'^\s*(kreator list|\[kumulatif\] creator list|seeding creator)', re.I)  # Kumulatif dibaca lebih dulu (user 11 Des 2026)
+LIST_RX = re.compile(r'^\s*(kreator list|\[kumulatif\] creator list|seeding creator|\[database\] creator)', re.I)
+# [Database] Creator Blood (user 22 Des 2026): tab gabungan yang diisi tim CM; dibaca paling dulu, jadi nomor WA/alamat di sana yang menang
+_TAB_ORDER = lambda t: 0 if 'database' in t.lower() else 1 if 'kumulatif' in t.lower() else 2  # Kumulatif dibaca lebih dulu (user 11 Des 2026)
 
 # kode pos -> provinsi (2 digit awal; cadangan terakhir kalau provinsi & kota tidak terbaca)
 POS2 = {}
@@ -314,7 +316,7 @@ def _wa(v):
 
 def creator_provinces(titles, batch, quote):
     """-> {'prov': {username: provinsi|None}, 'tabs': [...]} atau None kalau tab daftar creator tidak ada."""
-    tabs = sorted((t for t in titles if LIST_RX.match(t)), key=lambda t: 0 if 'kumulatif' in t.lower() else 1)
+    tabs = sorted((t for t in titles if LIST_RX.match(t)), key=_TAB_ORDER)
     if not tabs:
         return None
     out, used, wa = {}, [], {}
