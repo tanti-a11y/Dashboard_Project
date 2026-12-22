@@ -300,6 +300,8 @@
   .kpi-sd .kpi-n{font-size:15px;margin:4px 0 8px}.kpi-sd .kpi-n b{font-size:28px}
   .kpi-sd .kpi-bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.kpi-sd .kpi-bar i{display:block;height:100%;background:#17663a}
   .kpi-sd .kpi-r{display:flex;justify-content:space-between;margin:8px 0 4px;font-size:13px}
+  .wa-btn{background:#e3f4e8;border-color:#9fd3b0;color:#17663a}
+  pre.wa-msg{white-space:pre-wrap;font:inherit;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;max-width:640px}
   ul.sd-prod{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--muted);line-height:1.4}
   tr.detail td{background:var(--bg)}
   .mini{width:100%;font-size:13px}
@@ -3396,6 +3398,34 @@
       return { u, nama, bulan, kirim, stProd, recv, sv, ls, wa, prod, qty, tSv, tLs, nSv, nLs, menit, st, hari, allSv, allLs };
     });
   }
+  // ---- Trigger WA untuk CM (user 22 Des 2026) ----
+  // Pesan otomatis (bahasa Indonesia, ramah) sesuai sisa SOW. Browser tidak bisa mengirim WA massal tanpa klik, jadi kirim
+  // massal = antrean: tiap klik membuka chat creator berikutnya dengan pesan terisi. Riwayat trigger disimpan di browser ini.
+  const SEED_LOG_KEY = 'seedWaLog';
+  const seedLog = () => { try { return JSON.parse(localStorage.getItem(SEED_LOG_KEY) || '{}'); } catch (e) { return {}; } };
+  const seedKey = (r) => r.u + '|' + r.recv;
+  function seedLogSet(r) { const l = seedLog(); l[seedKey(r)] = new Date().toISOString().slice(0, 10); try { localStorage.setItem(SEED_LOG_KEY, JSON.stringify(l)); } catch (e) { /* penuh/diblok */ } }
+  const SEED_BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const seedTglPanjang = (iso) => `${+iso.slice(8, 10)} ${SEED_BLN[+iso.slice(5, 7) - 1]}`;
+  const seedCanTrigger = (r) => (r.st === 'belum' || r.st === 'kurang') && !!r.wa;
+  function seedMsg(r) {
+    const sapa0 = (r.nama || r.u).trim().split(/\s+/)[0], sapa = sapa0.charAt(0).toUpperCase() + sapa0.slice(1);
+    const kSv = Math.max(0, r.tSv - r.nSv), kLs = Math.max(0, r.tLs - r.nLs);
+    const brand = B().name;
+    const lines = [`Halo Kak ${sapa} 👋`, '',
+      `Semoga sehat selalu ya Kak! Terima kasih banyak sudah menerima paket sample ${brand} (${r.qty} produk) pada ${seedTglPanjang(r.recv)} 💕`, ''];
+    if (r.st === 'belum') {
+      lines.push(`Kami belum melihat konten ${brand} dari Kakak nih 🥺 Sesuai kesepakatan, untuk paket ini ada ${r.tSv} Short Video dan ${r.tLs} sesi Live Streaming ya Kak.`);
+    } else {
+      lines.push('Terima kasih juga untuk konten yang sudah Kakak buat, keren banget! 🙌 Ini update progresnya ya:');
+      lines.push(`• Short Video: ${r.nSv} dari ${r.tSv}${kSv ? ` (kurang ${kSv} lagi)` : ' ✅'}`);
+      lines.push(`• Live Streaming: ${r.nLs} dari ${r.tLs} sesi${kLs ? ` (kurang ${kLs} lagi)` : ' ✅'}`);
+    }
+    lines.push('', `Yuk ${r.st === 'belum' ? 'mulai bikin' : 'dilanjut'} kontennya ya Kak, biar komisinya juga makin maksimal ✨ Kalau ada kendala, butuh ide konten, atau mau dibantu brief-nya, kabari kami aja ya, kami siap bantu 😊`,
+      '', 'Terima kasih dan semangat terus, Kak! 🌸', `Tim ${brand} x WEI`);
+    return lines.join('\n');
+  }
+  const seedWaUrl = (r) => `https://wa.me/${r.wa}?text=${encodeURIComponent(seedMsg(r))}`;
   function pageSeeding(mo, i, w, sp) {
     const sd = S.data.seeding;
     if (!sd) return `<div class="state"><p>${L2('Tab [Kumulatif] Creator List Blood tidak terbaca, jadi tracker seeding belum tersedia.', 'The [Kumulatif] Creator List Blood tab could not be read, so the seeding tracker is not available yet.')}</p></div>`;
@@ -3416,6 +3446,8 @@
     const svTxt = (x) => `${seedDate(x[0])}${x[1] > 1 ? ` ×${x[1]}` : ''}`;
     const list = (arr, f, n = 4) => (arr.length ? `${arr.slice(0, n).map(f).join(', ')}${arr.length > n ? ` <span class="muted" title="${esc(arr.map(f).join(', '))}">+${arr.length - n} ${L2('lagi', 'more')}</span>` : ''}` : `<span class="muted">${L2('belum ada', 'none yet')}</span>`);
     const ok = (n, need) => `<b class="${n >= need ? 'up' : 'down'}">${int(n)}/${need}</b>`;
+    const log = seedLog();
+    S.seedView = Object.fromEntries(rows.map((r) => [seedKey(r), r]));
     const body = view.map((r) => `<tr>
       <td><b>${esc(r.u)}</b>${r.nama ? `<br><small class="muted">${esc(r.nama)}</small>` : ''}<br>
         <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">TikTok</a>${r.wa ? ` <a class="tt wa" href="https://wa.me/${r.wa}" target="_blank" rel="noopener" title="+${r.wa}">WhatsApp</a>` : ''}</td>
@@ -3424,14 +3456,14 @@
       <td>${r.recv ? `${seedDate(r.recv)}<br><small class="muted">${int(r.hari)} ${L2('hari lalu', r.hari === 1 ? 'day ago' : 'days ago')}</small>` : `${r.st === 'cek' ? `<span class="down">${L2('Isi Tgl Diterima di sheet', 'Fill in received date in sheet')}</span><br><small class="muted">${L2(`sudah ${int(r.allSv)} video · ${int(r.allLs)} live`, `already ${int(r.allSv)} videos · ${int(r.allLs)} lives`)}</small>` : '<span class="muted">-</span>'}`}</td>
       <td>${r.recv ? `${ok(r.nSv, r.tSv)} video<br><small>${list(r.sv, svTxt)}</small>` : '-'}</td>
       <td>${r.recv ? `${ok(r.nLs, r.tLs)} ${L2('sesi', 'sessions')}${r.menit ? ` · ${hm(r.menit)} ${jam}` : ''}<br><small>${list(r.ls, lsTxt, 3)}</small>` : '-'}</td>
-      <td><span class="pill sd-${r.st}">${seedSt(r.st)}</span></td></tr>`).join('');
+      <td><span class="pill sd-${r.st}">${seedSt(r.st)}</span>${seedCanTrigger(r) ? `<br><button type="button" class="chip wa-btn" data-action="wa-one" data-u="${esc(seedKey(r))}">${L2('Kirim WA', 'Send WA')}</button>${log[seedKey(r)] ? `<br><small class="muted">${L2('di-trigger', 'triggered')} ${seedDate(log[seedKey(r)])}</small>` : ''}` : ''}</td></tr>`).join('');
     S.dls = { name: `Seeding_Sample_${B().name}${bl ? '_' + bl : ''}${st ? '_' + st : ''}.xlsx`,
       rows: [L2(['Username', 'Nama', 'WhatsApp', 'Bulan', 'Tgl Dikirim', 'Status Produk', 'Tgl Diterima', 'Hari sejak diterima', 'Product to send', 'Jumlah produk', 'Jumlah SV', 'Target SV',
-        'Tanggal SV', 'Jumlah LS', 'Target LS', 'Tanggal LS (durasi)', 'Total durasi LS (jam:menit)', 'Status SOW'],
+        'Tanggal SV', 'Jumlah LS', 'Target LS', 'Tanggal LS (durasi)', 'Total durasi LS (jam:menit)', 'Status SOW', 'Pesan WA', 'Link WA (dengan pesan)'],
       ['Username', 'Name', 'WhatsApp', 'Month', 'Sent date', 'Product status', 'Received date', 'Days since received', 'Product to send', 'Product count', 'SV count', 'SV target',
-        'SV dates', 'LS count', 'LS target', 'LS dates (duration)', 'Total LS duration (h:mm)', 'SOW status']),
+        'SV dates', 'LS count', 'LS target', 'LS dates (duration)', 'Total LS duration (h:mm)', 'SOW status', 'WA message', 'WA link (with message)']),
         ...rows.map((r) => [r.u, r.nama, r.wa ? '+' + r.wa : '', seedBulan(r.bulan), seedBulan(r.kirim), r.stProd, r.recv, r.hari, r.prod, r.qty, r.nSv, r.tSv,
-          r.sv.map(svTxt).join(', '), r.nLs, r.tLs, r.ls.map(lsTxt).join(', '), r.menit ? hm(r.menit) : '', seedSt(r.st)])] };
+          r.sv.map(svTxt).join(', '), r.nLs, r.tLs, r.ls.map(lsTxt).join(', '), r.menit ? hm(r.menit) : '', seedSt(r.st), seedCanTrigger(r) ? seedMsg(r) : '', seedCanTrigger(r) ? seedWaUrl(r) : ''])] };
     const chip = (k, v, t, n) => `<button type="button" class="chip" data-set="${k}" data-val="${v}" aria-pressed="${(k === 'sst' ? st : bl) === v}">${t}${n != null ? ` (${int(n)})` : ''}</button>`;
     const stat = (n, t) => `<div class="stat static"><b>${n}</b><span>${t}</span></div>`;
     const all2 = L2('Semua', 'All');
@@ -3454,7 +3486,24 @@
         ${kpi('Short Video (SV)', sum2((r) => r.tSv), sum2((r) => Math.min(r.nSv, r.tSv)), sum2((r) => r.nSv), 'video', '', base.reduce((a, r) => a + r.tSv, 0), base.reduce((a, r) => a + r.allSv, 0))}
         ${kpi('Live Streaming (LS)', sum2((r) => r.tLs), sum2((r) => Math.min(r.nLs, r.tLs)), sum2((r) => r.nLs), L2('sesi', 'sessions'), ` · ${hm(lsMin)} ${jam}`, base.reduce((a, r) => a + r.tLs, 0), base.reduce((a, r) => a + r.allLs, 0))}
       </div></section>`;
-    return `${kpiHTML}<section class="q"><div class="stats">
+    // antrean: creator di filter ini yang belum/kurang & punya WA; yang sudah di-trigger hari ini dilewati
+    const today = new Date().toISOString().slice(0, 10);
+    const targets = rows.filter(seedCanTrigger), fresh = targets.filter((r) => log[seedKey(r)] !== today);
+    const noWa = rows.filter((r) => (r.st === 'belum' || r.st === 'kurang') && !r.wa).length;
+    const Q = S.waq && S.waq.list.length ? S.waq : null, cur = Q && S.seedView[Q.list[Q.i]];
+    const trigHTML = `<section class="q" id="wa-trig"><h2>${L2('Trigger WhatsApp ke creator', 'WhatsApp trigger to creators')}${info(L2('Pesan dibuat otomatis sesuai sisa SOW tiap creator (status Belum posting / Belum lengkap, punya nomor WA). WhatsApp tidak mengizinkan pengiriman massal otomatis dari browser, jadi kirim massal berjalan sebagai antrean: tiap klik membuka chat creator berikutnya dengan pesan sudah terisi, tinggal tekan kirim di WhatsApp. Creator yang sudah di-trigger hari ini (dari browser ini) dilewati. Ikut filter status, bulan & pencarian di halaman ini.', 'Messages are generated from each creator’s remaining SOW. WhatsApp does not allow automatic bulk sending from a browser, so bulk send runs as a queue: each click opens the next creator’s chat with the message filled in. Creators triggered today (from this browser) are skipped.'))}</h2>
+      ${!Q ? `<p>${L2(`<b>${int(fresh.length)}</b> creator siap di-trigger${targets.length - fresh.length ? ` · ${int(targets.length - fresh.length)} sudah di-trigger hari ini` : ''}${noWa ? ` · ${int(noWa)} belum punya nomor WA (isi di tab [Database] Creator Blood)` : ''}`,
+          `<b>${int(fresh.length)}</b> creators ready${targets.length - fresh.length ? ` · ${int(targets.length - fresh.length)} already triggered today` : ''}${noWa ? ` · ${int(noWa)} without WA number` : ''}`)}</p>
+        <div class="chips"><button type="button" class="chip wa-btn" data-action="waq-start" ${fresh.length ? '' : 'disabled'}>${L2(`Mulai kirim massal (${int(fresh.length)})`, `Start bulk send (${int(fresh.length)})`)}</button>
+          <button type="button" class="chip" data-action="wa-copy" ${targets.length ? '' : 'disabled'}>${L2('Salin semua pesan', 'Copy all messages')}</button>
+          <span id="wa-note" class="cap" role="status"></span></div>`
+      : `<div class="waq"><p><b>${L2(`Creator ${Q.i + 1} dari ${Q.list.length}`, `Creator ${Q.i + 1} of ${Q.list.length}`)}</b> · ${esc(cur ? cur.u : '')}${cur && cur.wa ? ` · +${cur.wa}` : ''}</p>
+          <pre class="wa-msg">${cur ? esc(seedMsg(cur)) : ''}</pre>
+          <div class="chips"><button type="button" class="chip wa-btn" data-action="waq-send">${L2('Buka WhatsApp & lanjut', 'Open WhatsApp & next')}</button>
+            <button type="button" class="chip" data-action="waq-skip">${L2('Lewati', 'Skip')}</button>
+            <button type="button" class="chip" data-action="waq-stop">${L2('Selesai', 'Stop')}</button></div></div>`}
+      </section>`;
+    return `${kpiHTML}${trigHTML}<section class="q"><div class="stats">
         ${stat(int(base.length), L2('Paket dikirim', 'Packages sent'))}${stat(int(recvN), L2('Sudah diterima', 'Received'))}
         ${stat(int(cnt('selesai')), `${seedSt('selesai')}${recvN ? ` · ${pct(cnt('selesai') / recvN)}` : ''}`)}
         ${stat(int(cnt('kurang')), seedSt('kurang'))}${stat(int(cnt('belum')), seedSt('belum'))}${stat(int(cnt('proses')), seedSt('proses'))}</div></section>
@@ -5713,6 +5762,25 @@
       if (S.rpt) { delete RPT_ED[S.rpt.k]; render(); }
     } else if (a === 'dl-konten') {
       if (S.dl) downloadXlsx(S.dl.name, S.dl.rows);
+    } else if (a === 'wa-one') {
+      const r = S.seedView && S.seedView[t.dataset.u];
+      if (r) { window.open(seedWaUrl(r), '_blank', 'noopener'); seedLogSet(r); render(); }
+    } else if (a === 'waq-start') {
+      const today = new Date().toISOString().slice(0, 10), log = seedLog();
+      const list = Object.values(S.seedView || {}).filter((r) => seedCanTrigger(r) && log[seedKey(r)] !== today).map(seedKey);
+      S.waq = { list, i: 0 }; render();
+    } else if (a === 'waq-send' || a === 'waq-skip') {
+      const Q = S.waq, r = Q && S.seedView[Q.list[Q.i]];
+      if (r && a === 'waq-send') { window.open(seedWaUrl(r), '_blank', 'noopener'); seedLogSet(r); }
+      if (Q) { Q.i += 1; if (Q.i >= Q.list.length) S.waq = null; }
+      render();
+      const el = document.getElementById('wa-trig'); if (el) el.scrollIntoView({ block: 'start' });
+    } else if (a === 'waq-stop') {
+      S.waq = null; render();
+    } else if (a === 'wa-copy') {
+      const rs = Object.values(S.seedView || {}).filter(seedCanTrigger);
+      const txt = rs.map((r) => `=== ${r.u} (+${r.wa}) ===\n${seedMsg(r)}`).join('\n\n');
+      navigator.clipboard.writeText(txt).then(() => { const n = document.getElementById('wa-note'); if (n) n.textContent = L2(`${rs.length} pesan disalin.`, `${rs.length} messages copied.`); });
     } else if (a === 'dl-seeding') {
       if (S.dls) downloadXlsx(S.dls.name, S.dls.rows);
     } else if (a === 'dl-creator') {
