@@ -291,6 +291,7 @@
   td a.tt{font-size:12px;color:var(--muted)}
   td a.tt.wa{color:#128c4a;margin-left:6px}
   .pill.sd-selesai{background:#e3f4e8;color:#17663a}.pill.sd-kurang{background:#fff1cc;color:#7a5200}
+  .pill.sd-cek{background:#ffe0c2;color:#8a3b00}.kpi-sd .kpi-all{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px}
   .pill.sd-belum{background:#fde2e1;color:#a3221b}.pill.sd-proses{background:#eceff3;color:#55606e}
   b.up{color:#17663a} b.down{color:#a3221b}
   .kpi-sd-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
@@ -3375,8 +3376,8 @@
   // Satu baris = satu paket di tab [Kumulatif] Creator List Blood. SOW: 2 SV + 1 LS sejak Tgl Diterima.
   // Server sudah membagi konten ke paket (S.data.seeding.rows): [u, nama, bulan, tgl kirim, status produk, tgl diterima, sv, ls, wa]
   // teks dua bahasa (user 22 Des 2026): dibaca saat render, jadi ikut tombol bahasa
-  const SEED_ST_ID = { selesai: 'SOW selesai', kurang: 'Belum lengkap', belum: 'Belum posting', proses: 'Belum diterima' };
-  const SEED_ST_EN = { selesai: 'SOW complete', kurang: 'Incomplete', belum: 'Not posted yet', proses: 'Not received yet' };
+  const SEED_ST_ID = { selesai: 'SOW selesai', kurang: 'Belum lengkap', belum: 'Belum posting', cek: 'Posting, Tgl Diterima kosong', proses: 'Belum diterima' };
+  const SEED_ST_EN = { selesai: 'SOW complete', kurang: 'Incomplete', belum: 'Not posted yet', cek: 'Posted, received date empty', proses: 'Not received yet' };
   const seedSt = (k) => (LANG === 'en' ? SEED_ST_EN : SEED_ST_ID)[k];
   const SEED_ST = SEED_ST_ID;  // kunci status yang sah
   const SEED_MON_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -3387,12 +3388,12 @@
   const seedBulan = (b) => (LANG === 'en' ? String(b).replace(/[A-Za-z]+/g, (w) => SEED_BULAN_EN[w.toLowerCase()] || w) : b);
   function seedRows() {
     const sd = S.data.seeding, today = new Date(); today.setHours(0, 0, 0, 0);
-    return sd.rows.map(([u, nama, bulan, kirim, stProd, recv, sv, ls, wa, prod = '', qty = 1]) => {
+    return sd.rows.map(([u, nama, bulan, kirim, stProd, recv, sv, ls, wa, prod = '', qty = 1, allSv = 0, allLs = 0]) => {
       const tSv = qty * sd.sow.sv, tLs = qty * sd.sow.ls;  // SOW kelipatan jumlah produk (user 22 Des 2026)
       const nSv = sv.reduce((a, x) => a + x[1], 0), nLs = ls.length, menit = ls.reduce((a, x) => a + x[1], 0);
-      const st = !recv ? 'proses' : nSv >= tSv && nLs >= tLs ? 'selesai' : nSv || nLs ? 'kurang' : 'belum';
+      const st = !recv ? (allSv || allLs ? 'cek' : 'proses') : nSv >= tSv && nLs >= tLs ? 'selesai' : nSv || nLs ? 'kurang' : 'belum';
       const hari = recv ? Math.round((today - new Date(recv + 'T00:00:00')) / 864e5) : null;
-      return { u, nama, bulan, kirim, stProd, recv, sv, ls, wa, prod, qty, tSv, tLs, nSv, nLs, menit, st, hari };
+      return { u, nama, bulan, kirim, stProd, recv, sv, ls, wa, prod, qty, tSv, tLs, nSv, nLs, menit, st, hari, allSv, allLs };
     });
   }
   function pageSeeding(mo, i, w, sp) {
@@ -3406,7 +3407,7 @@
     const cnt = (k) => base.filter((r) => r.st === k).length;
     const recvN = base.filter((r) => r.recv).length;
     // urutan: yang belum lengkap & paling lama diterima di atas (perlu ditagih duluan)
-    const ORD = { belum: 0, kurang: 1, selesai: 2, proses: 3 };
+    const ORD = { cek: 0, belum: 1, kurang: 2, selesai: 3, proses: 4 };
     rows.sort((a, b) => ORD[a.st] - ORD[b.st] || (b.hari ?? -1) - (a.hari ?? -1) || a.u.localeCompare(b.u));
     const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE)), hal = pageParam(sp, pages);
     const view = rows.slice((hal - 1) * PER_PAGE, hal * PER_PAGE);
@@ -3420,7 +3421,7 @@
         <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">TikTok</a>${r.wa ? ` <a class="tt wa" href="https://wa.me/${r.wa}" target="_blank" rel="noopener" title="+${r.wa}">WhatsApp</a>` : ''}</td>
       <td>${esc(seedBulan(r.bulan || '-'))}<br><small class="muted">${L2('kirim', 'sent')} ${esc(seedBulan(r.kirim || '-'))}${r.stProd ? ' · ' + esc(r.stProd) : ''}</small><br><small><b>${int(r.qty)} ${L2('produk', r.qty === 1 ? 'product' : 'products')}</b> · target ${r.tSv} SV + ${r.tLs} LS</small>
         ${r.prod ? `<ul class="sd-prod">${r.prod.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</td>
-      <td>${r.recv ? `${seedDate(r.recv)}<br><small class="muted">${int(r.hari)} ${L2('hari lalu', r.hari === 1 ? 'day ago' : 'days ago')}</small>` : '<span class="muted">-</span>'}</td>
+      <td>${r.recv ? `${seedDate(r.recv)}<br><small class="muted">${int(r.hari)} ${L2('hari lalu', r.hari === 1 ? 'day ago' : 'days ago')}</small>` : `${r.st === 'cek' ? `<span class="down">${L2('Isi Tgl Diterima di sheet', 'Fill in received date in sheet')}</span><br><small class="muted">${L2(`sudah ${int(r.allSv)} video · ${int(r.allLs)} live`, `already ${int(r.allSv)} videos · ${int(r.allLs)} lives`)}</small>` : '<span class="muted">-</span>'}`}</td>
       <td>${r.recv ? `${ok(r.nSv, r.tSv)} video<br><small>${list(r.sv, svTxt)}</small>` : '-'}</td>
       <td>${r.recv ? `${ok(r.nLs, r.tLs)} ${L2('sesi', 'sessions')}${r.menit ? ` · ${hm(r.menit)} ${jam}` : ''}<br><small>${list(r.ls, lsTxt, 3)}</small>` : '-'}</td>
       <td><span class="pill sd-${r.st}">${seedSt(r.st)}</span></td></tr>`).join('');
@@ -3437,20 +3438,21 @@
     // KPI seeding (user 22 Des 2026): target dari paket yang sudah diterima (SOW mulai Tgl Diterima); tercapai dibatasi target
     // per paket, jadi konten lebih di satu paket tidak menutupi kekurangan paket lain; sisa = yang masih harus dikejar
     const rc = base.filter((r) => r.recv), sum2 = (f) => rc.reduce((a, r) => a + f(r), 0);
-    const kpi = (lab, tgt, got, raw, unit, extra, sentTgt) => {
+    const kpi = (lab, tgt, got, raw, unit, extra, sentTgt, allN) => {
       const p = tgt ? got / tgt : 0;
       return `<div class="kpi-sd"><div class="kpi-h">${lab}</div>
         <div class="kpi-n"><b>${int(got)}</b> / ${int(tgt)} <span class="muted">${unit}</span></div>
         <div class="kpi-bar" role="img" aria-label="${pct(p)}"><i style="width:${Math.min(100, p * 100)}%"></i></div>
         <div class="kpi-r"><span><b>${pct(p)}</b> ${L2('tercapai', 'achieved')}</span><span class="down"><b>${int(tgt - got)}</b> ${L2('sisa dikejar', 'left to chase')}</span></div>
-        <small class="muted">${L2(`Total ${unit} masuk: ${int(raw)}`, `Total ${unit} posted: ${int(raw)}`)}${extra} · ${L2(`target semua paket terkirim: ${int(sentTgt)}`, `target for all sent packages: ${int(sentTgt)}`)}</small></div>`;
+        <small class="muted">${L2(`Total ${unit} masuk: ${int(raw)}`, `Total ${unit} posted: ${int(raw)}`)}${extra} · ${L2(`target semua paket terkirim: ${int(sentTgt)}`, `target for all sent packages: ${int(sentTgt)}`)}</small>
+        <div class="kpi-all">${L2(`Total di sheet (semua tanggal, semua creator): <b>${int(allN)}</b>`, `Sheet total (all dates, all creators): <b>${int(allN)}</b>`)}<br><small class="muted">${L2(`Selisih ${int(allN - raw)}: konten creator yang Tgl Diterima-nya kosong & konten sebelum Tgl Diterima`, `Difference ${int(allN - raw)}: content from creators with empty received date & content posted before the received date`)}</small></div></div>`;
     };
     const lsMin = sum2((r) => r.menit);
     const kpiHTML = `<section class="q"><h2>KPI Seeding${info(L2('Target = jumlah produk × SOW, dari paket yang sudah diterima. Tercapai dihitung maksimal sebesar target tiap paket, jadi konten berlebih di satu paket tidak menutupi kekurangan paket lain. Sisa = yang masih harus dikejar.',
         'Target = product count × SOW, from received packages. Achieved is capped at each package’s target, so extra content in one package does not cover another’s shortfall. Left = what still needs to be chased.'))}</h2>
       <div class="kpi-sd-row">
-        ${kpi('Short Video (SV)', sum2((r) => r.tSv), sum2((r) => Math.min(r.nSv, r.tSv)), sum2((r) => r.nSv), 'video', '', base.reduce((a, r) => a + r.tSv, 0))}
-        ${kpi('Live Streaming (LS)', sum2((r) => r.tLs), sum2((r) => Math.min(r.nLs, r.tLs)), sum2((r) => r.nLs), L2('sesi', 'sessions'), ` · ${hm(lsMin)} ${jam}`, base.reduce((a, r) => a + r.tLs, 0))}
+        ${kpi('Short Video (SV)', sum2((r) => r.tSv), sum2((r) => Math.min(r.nSv, r.tSv)), sum2((r) => r.nSv), 'video', '', base.reduce((a, r) => a + r.tSv, 0), base.reduce((a, r) => a + r.allSv, 0))}
+        ${kpi('Live Streaming (LS)', sum2((r) => r.tLs), sum2((r) => Math.min(r.nLs, r.tLs)), sum2((r) => r.nLs), L2('sesi', 'sessions'), ` · ${hm(lsMin)} ${jam}`, base.reduce((a, r) => a + r.tLs, 0), base.reduce((a, r) => a + r.allLs, 0))}
       </div></section>`;
     return `${kpiHTML}<section class="q"><div class="stats">
         ${stat(int(base.length), L2('Paket dikirim', 'Packages sent'))}${stat(int(recvN), L2('Sudah diterima', 'Received'))}

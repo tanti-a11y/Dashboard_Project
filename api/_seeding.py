@@ -128,10 +128,18 @@ def build(titles, batch, quote, videos, lives, year, serial_date, live_minutes, 
         if p:
             p['ls'].append([dt, round(live_minutes(ex))])
 
+    # semua tanggal per username (cara hitung kolom Short Video / Live Streaming di sheet: COUNTIFS tanpa tanggal), untuk
+    # pencocokan angka dengan sheet & daftar creator yang sudah posting tapi Tgl Diterima kosong (user 22 Des 2026)
+    all_sv, all_ls = {}, {}
+    for y, m, d, u, c, *rest in videos:
+        all_sv[u] = all_sv.get(u, 0) + int(c or 0)
+    for y, m, d, u, c, *rest in lives:
+        all_ls[u] = all_ls.get(u, 0) + int(c or 0)
     wa = wa or {}
     out = [[p['u'], p['nama'], p['bulan'], p['kirim'], p['status'],
             p['recv'].isoformat() if p['recv'] else '',
             [[d.isoformat(), n] for d, n in sorted(p['sv'].items())],
-            [[d.isoformat(), mnt] for d, mnt in sorted(p['ls'])], wa.get(p['u'], ''), p['prod'], prod_qty(p['prod'])] for p in pk]
+            [[d.isoformat(), mnt] for d, mnt in sorted(p['ls'])], wa.get(p['u'], ''), p['prod'], prod_qty(p['prod']),
+            all_sv.get(p['u'], 0), all_ls.get(p['u'], 0)] for p in pk]
     unparsed = sum(1 for p in pk if p['recv_raw'] and not p['recv'])
     return {'sow': {'sv': SOW_SV, 'ls': SOW_LS}, 'tab': tab, 'rows': out, 'unparsed': unparsed}
