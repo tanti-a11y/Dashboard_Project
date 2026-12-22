@@ -1586,7 +1586,7 @@
     }
     if (state.page === 'seeding') {  // tracker seeding tidak ikut bulan/minggu dashboard: hanya pencarian
       $('#filters').innerHTML = `<div class="frow pf"><label class="sr" for="f-q">Cari username</label>
-        <input id="f-q" class="field" type="search" placeholder="Cari username atau nama" value="${esc(sp.get('q') || '')}" data-set-input="q"></div>`;
+        <input id="f-q" class="field" type="search" placeholder="${L2('Cari username atau nama', 'Search username or name')}" value="${esc(sp.get('q') || '')}" data-set-input="q"></div>`;
       return;
     }
     $('#filters').innerHTML = `
@@ -3368,9 +3368,17 @@
   // ---------- Tracker Seeding Sample (user 22 Des 2026) ----------
   // Satu baris = satu paket di tab [Kumulatif] Creator List Blood. SOW: 2 SV + 1 LS sejak Tgl Diterima.
   // Server sudah membagi konten ke paket (S.data.seeding.rows): [u, nama, bulan, tgl kirim, status produk, tgl diterima, sv, ls, wa]
-  const SEED_ST = { selesai: 'SOW selesai', kurang: 'Belum lengkap', belum: 'Belum posting', proses: 'Belum diterima' };
-  const SEED_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const seedDate = (iso) => (iso ? `${+iso.slice(8, 10)} ${SEED_MON[+iso.slice(5, 7) - 1]}` : '-');
+  // teks dua bahasa (user 22 Des 2026): dibaca saat render, jadi ikut tombol bahasa
+  const SEED_ST_ID = { selesai: 'SOW selesai', kurang: 'Belum lengkap', belum: 'Belum posting', proses: 'Belum diterima' };
+  const SEED_ST_EN = { selesai: 'SOW complete', kurang: 'Incomplete', belum: 'Not posted yet', proses: 'Not received yet' };
+  const seedSt = (k) => (LANG === 'en' ? SEED_ST_EN : SEED_ST_ID)[k];
+  const SEED_ST = SEED_ST_ID;  // kunci status yang sah
+  const SEED_MON_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const SEED_MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const seedDate = (iso) => (iso ? `${+iso.slice(8, 10)} ${(LANG === 'en' ? SEED_MON_EN : SEED_MON_ID)[+iso.slice(5, 7) - 1]}` : '-');
+  const SEED_BULAN_EN = { januari: 'January', februari: 'February', maret: 'March', april: 'April', mei: 'May', juni: 'June', juli: 'July',
+    agustus: 'August', september: 'September', oktober: 'October', november: 'November', desember: 'December' };
+  const seedBulan = (b) => (LANG === 'en' ? String(b).replace(/[A-Za-z]+/g, (w) => SEED_BULAN_EN[w.toLowerCase()] || w) : b);
   function seedRows() {
     const sd = S.data.seeding, today = new Date(); today.setHours(0, 0, 0, 0);
     return sd.rows.map(([u, nama, bulan, kirim, stProd, recv, sv, ls, wa, prod = '', qty = 1]) => {
@@ -3383,7 +3391,7 @@
   }
   function pageSeeding(mo, i, w, sp) {
     const sd = S.data.seeding;
-    if (!sd) return '<div class="state"><p>Tab [Kumulatif] Creator List Blood tidak terbaca, jadi tracker seeding belum tersedia.</p></div>';
+    if (!sd) return `<div class="state"><p>${L2('Tab [Kumulatif] Creator List Blood tidak terbaca, jadi tracker seeding belum tersedia.', 'The [Kumulatif] Creator List Blood tab could not be read, so the seeding tracker is not available yet.')}</p></div>`;
     const all = seedRows();
     const st = SEED_ST[sp.get('sst')] ? sp.get('sst') : '', bl = sp.get('sb') || '', q = (sp.get('q') || '').toLowerCase().trim();
     const bulanList = [...new Set(all.map((r) => r.bulan).filter(Boolean))];
@@ -3396,44 +3404,50 @@
     rows.sort((a, b) => ORD[a.st] - ORD[b.st] || (b.hari ?? -1) - (a.hari ?? -1) || a.u.localeCompare(b.u));
     const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE)), hal = pageParam(sp, pages);
     const view = rows.slice((hal - 1) * PER_PAGE, hal * PER_PAGE);
-    const lsTxt = (x) => `${seedDate(x[0])} (${hm(x[1])} jam)`;
+    const jam = L2('jam', 'h');
+    const lsTxt = (x) => `${seedDate(x[0])} (${hm(x[1])} ${jam})`;
     const svTxt = (x) => `${seedDate(x[0])}${x[1] > 1 ? ` ×${x[1]}` : ''}`;
-    const list = (arr, f, n = 4) => (arr.length ? `${arr.slice(0, n).map(f).join(', ')}${arr.length > n ? ` <span class="muted" title="${esc(arr.map(f).join(', '))}">+${arr.length - n} lagi</span>` : ''}` : '<span class="muted">belum ada</span>');
+    const list = (arr, f, n = 4) => (arr.length ? `${arr.slice(0, n).map(f).join(', ')}${arr.length > n ? ` <span class="muted" title="${esc(arr.map(f).join(', '))}">+${arr.length - n} ${L2('lagi', 'more')}</span>` : ''}` : `<span class="muted">${L2('belum ada', 'none yet')}</span>`);
     const ok = (n, need) => `<b class="${n >= need ? 'up' : 'down'}">${int(n)}/${need}</b>`;
     const body = view.map((r) => `<tr>
       <td><b>${esc(r.u)}</b>${r.nama ? `<br><small class="muted">${esc(r.nama)}</small>` : ''}<br>
         <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">TikTok</a>${r.wa ? ` <a class="tt wa" href="https://wa.me/${r.wa}" target="_blank" rel="noopener" title="+${r.wa}">WhatsApp</a>` : ''}</td>
-      <td>${esc(r.bulan || '-')}<br><small class="muted">kirim ${esc(r.kirim || '-')}${r.stProd ? ' · ' + esc(r.stProd) : ''}</small><br><small><b>${int(r.qty)} produk</b> · target ${r.tSv} SV + ${r.tLs} LS</small>
+      <td>${esc(seedBulan(r.bulan || '-'))}<br><small class="muted">${L2('kirim', 'sent')} ${esc(seedBulan(r.kirim || '-'))}${r.stProd ? ' · ' + esc(r.stProd) : ''}</small><br><small><b>${int(r.qty)} ${L2('produk', r.qty === 1 ? 'product' : 'products')}</b> · target ${r.tSv} SV + ${r.tLs} LS</small>
         ${r.prod ? `<ul class="sd-prod">${r.prod.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</td>
-      <td>${r.recv ? `${seedDate(r.recv)}<br><small class="muted">${int(r.hari)} hari lalu</small>` : '<span class="muted">-</span>'}</td>
+      <td>${r.recv ? `${seedDate(r.recv)}<br><small class="muted">${int(r.hari)} ${L2('hari lalu', r.hari === 1 ? 'day ago' : 'days ago')}</small>` : '<span class="muted">-</span>'}</td>
       <td>${r.recv ? `${ok(r.nSv, r.tSv)} video<br><small>${list(r.sv, svTxt)}</small>` : '-'}</td>
-      <td>${r.recv ? `${ok(r.nLs, r.tLs)} sesi${r.menit ? ` · ${hm(r.menit)} jam` : ''}<br><small>${list(r.ls, lsTxt, 3)}</small>` : '-'}</td>
-      <td><span class="pill sd-${r.st}">${SEED_ST[r.st]}</span></td></tr>`).join('');
+      <td>${r.recv ? `${ok(r.nLs, r.tLs)} ${L2('sesi', 'sessions')}${r.menit ? ` · ${hm(r.menit)} ${jam}` : ''}<br><small>${list(r.ls, lsTxt, 3)}</small>` : '-'}</td>
+      <td><span class="pill sd-${r.st}">${seedSt(r.st)}</span></td></tr>`).join('');
     S.dls = { name: `Seeding_Sample_${B().name}${bl ? '_' + bl : ''}${st ? '_' + st : ''}.xlsx`,
-      rows: [['Username', 'Nama', 'WhatsApp', 'Bulan', 'Tgl Dikirim', 'Status Produk', 'Tgl Diterima', 'Hari sejak diterima', 'Product to send', 'Jumlah produk', 'Jumlah SV', 'Target SV',
+      rows: [L2(['Username', 'Nama', 'WhatsApp', 'Bulan', 'Tgl Dikirim', 'Status Produk', 'Tgl Diterima', 'Hari sejak diterima', 'Product to send', 'Jumlah produk', 'Jumlah SV', 'Target SV',
         'Tanggal SV', 'Jumlah LS', 'Target LS', 'Tanggal LS (durasi)', 'Total durasi LS (jam:menit)', 'Status SOW'],
-        ...rows.map((r) => [r.u, r.nama, r.wa ? '+' + r.wa : '', r.bulan, r.kirim, r.stProd, r.recv, r.hari, r.prod, r.qty, r.nSv, r.tSv,
-          r.sv.map(svTxt).join(', '), r.nLs, r.tLs, r.ls.map(lsTxt).join(', '), r.menit ? hm(r.menit) : '', SEED_ST[r.st]])] };
+      ['Username', 'Name', 'WhatsApp', 'Month', 'Sent date', 'Product status', 'Received date', 'Days since received', 'Product to send', 'Product count', 'SV count', 'SV target',
+        'SV dates', 'LS count', 'LS target', 'LS dates (duration)', 'Total LS duration (h:mm)', 'SOW status']),
+        ...rows.map((r) => [r.u, r.nama, r.wa ? '+' + r.wa : '', seedBulan(r.bulan), seedBulan(r.kirim), r.stProd, r.recv, r.hari, r.prod, r.qty, r.nSv, r.tSv,
+          r.sv.map(svTxt).join(', '), r.nLs, r.tLs, r.ls.map(lsTxt).join(', '), r.menit ? hm(r.menit) : '', seedSt(r.st)])] };
     const chip = (k, v, t, n) => `<button type="button" class="chip" data-set="${k}" data-val="${v}" aria-pressed="${(k === 'sst' ? st : bl) === v}">${t}${n != null ? ` (${int(n)})` : ''}</button>`;
     const stat = (n, t) => `<div class="stat static"><b>${n}</b><span>${t}</span></div>`;
+    const all2 = L2('Semua', 'All');
     return `<section class="q"><div class="stats">
-        ${stat(int(base.length), 'Paket dikirim')}${stat(int(recvN), 'Sudah diterima')}
-        ${stat(int(cnt('selesai')), `SOW selesai${recvN ? ` · ${pct(cnt('selesai') / recvN)}` : ''}`)}
-        ${stat(int(cnt('kurang')), 'Belum lengkap')}${stat(int(cnt('belum')), 'Belum posting')}${stat(int(cnt('proses')), 'Belum diterima')}</div></section>
-      <section class="q" id="stbl"><h2>${int(rows.length)} paket${st ? ' · ' + SEED_ST[st] : ''}${info(`Sumber paket: tab ${sd.tab}. SOW: setiap 1 produk di Product to send = ${sd.sow.sv} Short Video + ${sd.sow.ls} Live Streaming, berlaku kelipatan ("2x" dihitung 2 produk), dihitung dari Tgl Diterima. Tanggal SV dari tab VIDEO BANK, tanggal & durasi LS dari tab Live Streaming. Kalau creator menerima lebih dari satu paket, konten masuk ke paket terakhir yang sudah diterima sebelum tanggal konten. Urutan: belum posting & paling lama diterima di atas.`)}
-          <button type="button" class="chip" data-action="dl-seeding" style="margin-left:12px">Unduh Excel (.xlsx)</button></h2>
+        ${stat(int(base.length), L2('Paket dikirim', 'Packages sent'))}${stat(int(recvN), L2('Sudah diterima', 'Received'))}
+        ${stat(int(cnt('selesai')), `${seedSt('selesai')}${recvN ? ` · ${pct(cnt('selesai') / recvN)}` : ''}`)}
+        ${stat(int(cnt('kurang')), seedSt('kurang'))}${stat(int(cnt('belum')), seedSt('belum'))}${stat(int(cnt('proses')), seedSt('proses'))}</div></section>
+      <section class="q" id="stbl"><h2>${int(rows.length)} ${L2('paket', rows.length === 1 ? 'package' : 'packages')}${st ? ' · ' + seedSt(st) : ''}${info(L2(
+        `Sumber paket: tab ${sd.tab}. SOW: setiap 1 produk di Product to send = ${sd.sow.sv} Short Video + ${sd.sow.ls} Live Streaming, berlaku kelipatan ("2x" dihitung 2 produk), dihitung dari Tgl Diterima. Tanggal SV dari tab VIDEO BANK, tanggal & durasi LS dari tab Live Streaming. Kalau creator menerima lebih dari satu paket, konten masuk ke paket terakhir yang sudah diterima sebelum tanggal konten. Urutan: belum posting & paling lama diterima di atas.`,
+        `Package source: ${sd.tab} tab. SOW: every 1 product in Product to send = ${sd.sow.sv} Short Videos + ${sd.sow.ls} Live Stream, multiplied by product count ("2x" counts as 2 products), counted from the received date. SV dates from the VIDEO BANK tab, LS dates & duration from the Live Streaming tab. If a creator received more than one package, content goes to the latest package received before the content date. Order: not posted & longest since received first.`))}
+          <button type="button" class="chip" data-action="dl-seeding" style="margin-left:12px">${L2('Unduh Excel (.xlsx)', 'Download Excel (.xlsx)')}</button></h2>
         <div class="frow" style="margin:8px 0 12px;gap:8px 16px;flex-wrap:wrap">
-          <div class="fgroup"><span class="flabel">Status</span><div class="chips">${chip('sst', '', 'Semua', base.length)}${Object.entries(SEED_ST).map(([k, t]) => chip('sst', k, t, cnt(k))).join('')}</div></div>
-          ${bulanList.length > 1 ? `<div class="fgroup"><span class="flabel">Bulan seeding</span><div class="chips">${chip('sb', '', 'Semua')}${bulanList.map((b) => chip('sb', b, esc(b))).join('')}</div></div>` : ''}
+          <div class="fgroup"><span class="flabel">Status</span><div class="chips">${chip('sst', '', all2, base.length)}${Object.keys(SEED_ST).map((k) => chip('sst', k, seedSt(k), cnt(k))).join('')}</div></div>
+          ${bulanList.length > 1 ? `<div class="fgroup"><span class="flabel">${L2('Bulan seeding', 'Seeding month')}</span><div class="chips">${chip('sb', '', all2)}${bulanList.map((b) => chip('sb', esc(b), esc(seedBulan(b)))).join('')}</div></div>` : ''}
         </div>
-        ${sd.unparsed ? `<p class="cap">${int(sd.unparsed)} Tgl Diterima di sheet tidak terbaca formatnya, paket itu dianggap belum diterima.</p>` : ''}
-        ${rows.length ? `<div class="tablewrap"><table class="ctbl"><caption class="sr">Tracker seeding sample</caption>
-          <thead><tr><th>Creator</th><th>Bulan / produk</th><th>Diterima</th><th>SV</th><th>LS</th><th>Status</th></tr></thead>
+        ${sd.unparsed ? `<p class="cap">${L2(`${int(sd.unparsed)} Tgl Diterima di sheet tidak terbaca formatnya, paket itu dianggap belum diterima.`, `${int(sd.unparsed)} received dates in the sheet could not be read; those packages are treated as not received.`)}</p>` : ''}
+        ${rows.length ? `<div class="tablewrap"><table class="ctbl"><caption class="sr">${L2('Tracker seeding sample', 'Seeding sample tracker')}</caption>
+          <thead><tr><th>Creator</th><th>${L2('Bulan / produk', 'Month / products')}</th><th>${L2('Diterima', 'Received')}</th><th>SV</th><th>LS</th><th>Status</th></tr></thead>
           <tbody>${body}</tbody></table></div>
-          <div class="pager"><button type="button" data-page="${hal - 1}" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button>
-            <span>Halaman ${hal} dari ${pages}</span>
-            <button type="button" data-page="${hal + 1}" ${hal >= pages ? 'disabled' : ''}>Berikutnya</button></div>`
-        : '<div class="state"><p>Tidak ada paket yang cocok.</p></div>'}
+          <div class="pager"><button type="button" data-page="${hal - 1}" ${hal <= 1 ? 'disabled' : ''}>${L2('Sebelumnya', 'Previous')}</button>
+            <span>${L2(`Halaman ${hal} dari ${pages}`, `Page ${hal} of ${pages}`)}</span>
+            <button type="button" data-page="${hal + 1}" ${hal >= pages ? 'disabled' : ''}>${L2('Berikutnya', 'Next')}</button></div>`
+        : `<div class="state"><p>${L2('Tidak ada paket yang cocok.', 'No matching packages.')}</p></div>`}
       </section>`;
   }
 
@@ -5169,7 +5183,7 @@
     const focusId = act && act.id, sel = act && 'selectionStart' in act ? act.selectionStart : null;
     const title = state.page === 'rincian' ? `Rincian target ${TARGET_KIND[kindOf(state.sp)]}` : PAGES[state.page];
     $('#tophead').innerHTML = state.page === 'seeding'
-      ? `<h1 class="ptitle">${title}</h1><p class="psub">SOW: tiap 1 produk = ${S.data.seeding ? S.data.seeding.sow.sv : 2} SV + ${S.data.seeding ? S.data.seeding.sow.ls : 1} LS (kelipatan jumlah produk), dihitung sejak Tgl Diterima</p>`
+      ? `<h1 class="ptitle">${title}</h1><p class="psub">${L2(`SOW: tiap 1 produk = 2 SV + 1 LS (kelipatan jumlah produk), dihitung sejak Tgl Diterima`, `SOW: every 1 product = 2 SV + 1 LS (multiplied by product count), counted from the received date`)}</p>`
       : `<h1 class="ptitle">${title} ${esc(mo.label)}</h1><p class="psub">${esc(periodText(mo, w, state.page))}</p>`;
     // tanggal sedang diketik (per bagian hari/bulan/tahun): filter tidak dibangun ulang, supaya ketikan tidak terpotong;
     // filter disegarkan saat fokus keluar dari kotak tanggal (lihat focusout)
