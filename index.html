@@ -301,7 +301,9 @@
   .kpi-sd .kpi-bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.kpi-sd .kpi-bar i{display:block;height:100%;background:#17663a}
   .kpi-sd .kpi-r{display:flex;justify-content:space-between;margin:8px 0 4px;font-size:13px}
   .wa-btn{background:#e3f4e8;border-color:#9fd3b0;color:#17663a}
-  pre.wa-msg{white-space:pre-wrap;font:inherit;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;max-width:640px}
+  .wa-tpl{margin-top:12px;display:grid;gap:6px;max-width:680px}
+  textarea.wa-msg{display:block;width:100%;box-sizing:border-box;resize:vertical}
+  .wa-msg{white-space:pre-wrap;font:inherit;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;max-width:640px}
   ul.sd-prod{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--muted);line-height:1.4}
   tr.detail td{background:var(--bg)}
   .mini{width:100%;font-size:13px}
@@ -3408,24 +3410,24 @@
   const SEED_BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const seedTglPanjang = (iso) => `${+iso.slice(8, 10)} ${SEED_BLN[+iso.slice(5, 7) - 1]}`;
   const seedCanTrigger = (r) => (r.st === 'belum' || r.st === 'kurang') && !!r.wa;
+  // Template pesan bisa diedit CM (user 22 Des 2026), disimpan di browser. Tanpa emoji: lewat link wa.me emoji bisa
+  // rusak jadi tanda tanya di WhatsApp Desktop/Web. Placeholder {..} diganti angka tiap creator.
+  const SEED_TPL_KEY = 'seedWaTpl';
+  const SEED_TPL_DEF = {
+    belum: 'Halo Kak {nama},\n\nSemoga sehat selalu ya Kak! Terima kasih banyak sudah menerima paket sample {brand} ({jumlah_produk} produk) pada {tgl_diterima}.\n\nKami belum melihat konten {brand} dari Kakak nih. Sesuai kesepakatan, untuk paket ini ada {target_sv} Short Video dan {target_ls} sesi Live Streaming ya Kak.\n\nYuk mulai bikin kontennya ya Kak, biar komisinya juga makin maksimal. Kalau ada kendala, butuh ide konten, atau mau dibantu brief-nya, kabari kami aja ya, kami siap bantu.\n\nTerima kasih dan semangat terus, Kak!\nTim {brand} x WEI',
+    kurang: 'Halo Kak {nama},\n\nSemoga sehat selalu ya Kak! Terima kasih banyak sudah menerima paket sample {brand} ({jumlah_produk} produk) pada {tgl_diterima}.\n\nTerima kasih juga untuk konten yang sudah Kakak buat, keren banget! Ini update progresnya ya:\n{progres}\n\nYuk dilanjut kontennya ya Kak, biar komisinya juga makin maksimal. Kalau ada kendala, butuh ide konten, atau mau dibantu brief-nya, kabari kami aja ya, kami siap bantu.\n\nTerima kasih dan semangat terus, Kak!\nTim {brand} x WEI',
+  };
+  const seedTpl = () => { try { return { ...SEED_TPL_DEF, ...JSON.parse(localStorage.getItem(SEED_TPL_KEY) || '{}') }; } catch (e) { return { ...SEED_TPL_DEF }; } };
   function seedMsg(r) {
     const sapa0 = (r.nama || r.u).trim().split(/\s+/)[0], sapa = sapa0.charAt(0).toUpperCase() + sapa0.slice(1);
     const kSv = Math.max(0, r.tSv - r.nSv), kLs = Math.max(0, r.tLs - r.nLs);
-    const brand = B().name;
-    const lines = [`Halo Kak ${sapa} 👋`, '',
-      `Semoga sehat selalu ya Kak! Terima kasih banyak sudah menerima paket sample ${brand} (${r.qty} produk) pada ${seedTglPanjang(r.recv)} 💕`, ''];
-    if (r.st === 'belum') {
-      lines.push(`Kami belum melihat konten ${brand} dari Kakak nih 🥺 Sesuai kesepakatan, untuk paket ini ada ${r.tSv} Short Video dan ${r.tLs} sesi Live Streaming ya Kak.`);
-    } else {
-      lines.push('Terima kasih juga untuk konten yang sudah Kakak buat, keren banget! 🙌 Ini update progresnya ya:');
-      lines.push(`• Short Video: ${r.nSv} dari ${r.tSv}${kSv ? ` (kurang ${kSv} lagi)` : ' ✅'}`);
-      lines.push(`• Live Streaming: ${r.nLs} dari ${r.tLs} sesi${kLs ? ` (kurang ${kLs} lagi)` : ' ✅'}`);
-    }
-    lines.push('', `Yuk ${r.st === 'belum' ? 'mulai bikin' : 'dilanjut'} kontennya ya Kak, biar komisinya juga makin maksimal ✨ Kalau ada kendala, butuh ide konten, atau mau dibantu brief-nya, kabari kami aja ya, kami siap bantu 😊`,
-      '', 'Terima kasih dan semangat terus, Kak! 🌸', `Tim ${brand} x WEI`);
-    return lines.join('\n');
+    const v = { nama: sapa, username: r.u, brand: B().name, jumlah_produk: r.qty, tgl_diterima: seedTglPanjang(r.recv),
+      sv: r.nSv, target_sv: r.tSv, kurang_sv: kSv, ls: r.nLs, target_ls: r.tLs, kurang_ls: kLs,
+      progres: [`- Short Video: ${r.nSv} dari ${r.tSv}${kSv ? ` (kurang ${kSv} lagi)` : ' (sudah lengkap)'}`,
+        `- Live Streaming: ${r.nLs} dari ${r.tLs} sesi${kLs ? ` (kurang ${kLs} lagi)` : ' (sudah lengkap)'}`].join('\n') };
+    return seedTpl()[r.st === 'belum' ? 'belum' : 'kurang'].replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
   }
-  const seedWaUrl = (r) => `https://wa.me/${r.wa}?text=${encodeURIComponent(seedMsg(r))}`;
+  const seedWaUrl = (r, txt) => `https://wa.me/${r.wa}?text=${encodeURIComponent(txt != null ? txt : seedMsg(r))}`;
   function pageSeeding(mo, i, w, sp) {
     const sd = S.data.seeding;
     if (!sd) return `<div class="state"><p>${L2('Tab [Kumulatif] Creator List Blood tidak terbaca, jadi tracker seeding belum tersedia.', 'The [Kumulatif] Creator List Blood tab could not be read, so the seeding tracker is not available yet.')}</p></div>`;
@@ -3495,10 +3497,18 @@
       ${!Q ? `<p>${L2(`<b>${int(fresh.length)}</b> creator siap di-trigger${targets.length - fresh.length ? ` · ${int(targets.length - fresh.length)} sudah di-trigger hari ini` : ''}${noWa ? ` · ${int(noWa)} belum punya nomor WA (isi di tab [Database] Creator Blood)` : ''}`,
           `<b>${int(fresh.length)}</b> creators ready${targets.length - fresh.length ? ` · ${int(targets.length - fresh.length)} already triggered today` : ''}${noWa ? ` · ${int(noWa)} without WA number` : ''}`)}</p>
         <div class="chips"><button type="button" class="chip wa-btn" data-action="waq-start" ${fresh.length ? '' : 'disabled'}>${L2(`Mulai kirim massal (${int(fresh.length)})`, `Start bulk send (${int(fresh.length)})`)}</button>
+          <button type="button" class="chip" data-toggle="wa-tpl" aria-expanded="${S.open.has('wa-tpl')}">${L2('Edit template pesan', 'Edit message template')}</button>
           <button type="button" class="chip" data-action="wa-copy" ${targets.length ? '' : 'disabled'}>${L2('Salin semua pesan', 'Copy all messages')}</button>
-          <span id="wa-note" class="cap" role="status"></span></div>`
+          <span id="wa-note" class="cap" role="status"></span></div>
+        ${S.open.has('wa-tpl') ? (() => { const T = seedTpl(); return `<div class="wa-tpl">
+          <p class="cap">${L2('Kata dalam kurung kurawal otomatis diganti data creator:', 'Words in curly braces are replaced with creator data:')} {nama} {username} {brand} {jumlah_produk} {tgl_diterima} {sv} {target_sv} {kurang_sv} {ls} {target_ls} {kurang_ls} {progres}. ${L2('Hindari emoji: lewat link WhatsApp bisa tampil sebagai tanda tanya.', 'Avoid emoji: they may show as question marks via WhatsApp links.')}</p>
+          <label class="cap" for="tpl-belum">${L2('Untuk creator Belum posting', 'For creators not posted yet')}</label><textarea id="tpl-belum" class="wa-msg" rows="10">${esc(T.belum)}</textarea>
+          <label class="cap" for="tpl-kurang">${L2('Untuk creator Belum lengkap', 'For incomplete creators')}</label><textarea id="tpl-kurang" class="wa-msg" rows="10">${esc(T.kurang)}</textarea>
+          <div class="chips"><button type="button" class="chip wa-btn" data-action="wa-tpl-save">${L2('Simpan template', 'Save template')}</button>
+            <button type="button" class="chip" data-action="wa-tpl-reset">${L2('Kembalikan ke bawaan', 'Reset to default')}</button></div></div>`; })() : ''}`
       : `<div class="waq"><p><b>${L2(`Creator ${Q.i + 1} dari ${Q.list.length}`, `Creator ${Q.i + 1} of ${Q.list.length}`)}</b> · ${esc(cur ? cur.u : '')}${cur && cur.wa ? ` · +${cur.wa}` : ''}</p>
-          <pre class="wa-msg">${cur ? esc(seedMsg(cur)) : ''}</pre>
+          <label class="cap" for="wa-edit">${L2('Pesan bisa diedit sebelum dikirim:', 'You can edit the message before sending:')}</label>
+          <textarea id="wa-edit" class="wa-msg" rows="14">${cur ? esc(seedMsg(cur)) : ''}</textarea>
           <div class="chips"><button type="button" class="chip wa-btn" data-action="waq-send">${L2('Buka WhatsApp & lanjut', 'Open WhatsApp & next')}</button>
             <button type="button" class="chip" data-action="waq-skip">${L2('Lewati', 'Skip')}</button>
             <button type="button" class="chip" data-action="waq-stop">${L2('Selesai', 'Stop')}</button></div></div>`}
@@ -5765,13 +5775,20 @@
     } else if (a === 'wa-one') {
       const r = S.seedView && S.seedView[t.dataset.u];
       if (r) { window.open(seedWaUrl(r), '_blank', 'noopener'); seedLogSet(r); render(); }
+    } else if (a === 'wa-tpl-save') {
+      const tb = document.getElementById('tpl-belum'), tk = document.getElementById('tpl-kurang');
+      try { localStorage.setItem(SEED_TPL_KEY, JSON.stringify({ belum: tb.value, kurang: tk.value })); } catch (e) { /* diblok */ }
+      render(); const n = document.getElementById('wa-note'); if (n) n.textContent = L2('Template disimpan.', 'Template saved.');
+    } else if (a === 'wa-tpl-reset') {
+      try { localStorage.removeItem(SEED_TPL_KEY); } catch (e) { /* diblok */ }
+      render(); const n = document.getElementById('wa-note'); if (n) n.textContent = L2('Template kembali ke bawaan.', 'Template reset to default.');
     } else if (a === 'waq-start') {
       const today = new Date().toISOString().slice(0, 10), log = seedLog();
       const list = Object.values(S.seedView || {}).filter((r) => seedCanTrigger(r) && log[seedKey(r)] !== today).map(seedKey);
       S.waq = { list, i: 0 }; render();
     } else if (a === 'waq-send' || a === 'waq-skip') {
       const Q = S.waq, r = Q && S.seedView[Q.list[Q.i]];
-      if (r && a === 'waq-send') { window.open(seedWaUrl(r), '_blank', 'noopener'); seedLogSet(r); }
+      if (r && a === 'waq-send') { const ed = document.getElementById('wa-edit'); window.open(seedWaUrl(r, ed ? ed.value : null), '_blank', 'noopener'); seedLogSet(r); }
       if (Q) { Q.i += 1; if (Q.i >= Q.list.length) S.waq = null; }
       render();
       const el = document.getElementById('wa-trig'); if (el) el.scrollIntoView({ block: 'start' });
