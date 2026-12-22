@@ -293,6 +293,12 @@
   .pill.sd-selesai{background:#e3f4e8;color:#17663a}.pill.sd-kurang{background:#fff1cc;color:#7a5200}
   .pill.sd-belum{background:#fde2e1;color:#a3221b}.pill.sd-proses{background:#eceff3;color:#55606e}
   b.up{color:#17663a} b.down{color:#a3221b}
+  .kpi-sd-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+  .kpi-sd{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--panel)}
+  .kpi-sd .kpi-h{font-size:13px;font-weight:600;color:var(--muted)}
+  .kpi-sd .kpi-n{font-size:15px;margin:4px 0 8px}.kpi-sd .kpi-n b{font-size:28px}
+  .kpi-sd .kpi-bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.kpi-sd .kpi-bar i{display:block;height:100%;background:#17663a}
+  .kpi-sd .kpi-r{display:flex;justify-content:space-between;margin:8px 0 4px;font-size:13px}
   ul.sd-prod{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--muted);line-height:1.4}
   tr.detail td{background:var(--bg)}
   .mini{width:100%;font-size:13px}
@@ -3428,7 +3434,25 @@
     const chip = (k, v, t, n) => `<button type="button" class="chip" data-set="${k}" data-val="${v}" aria-pressed="${(k === 'sst' ? st : bl) === v}">${t}${n != null ? ` (${int(n)})` : ''}</button>`;
     const stat = (n, t) => `<div class="stat static"><b>${n}</b><span>${t}</span></div>`;
     const all2 = L2('Semua', 'All');
-    return `<section class="q"><div class="stats">
+    // KPI seeding (user 22 Des 2026): target dari paket yang sudah diterima (SOW mulai Tgl Diterima); tercapai dibatasi target
+    // per paket, jadi konten lebih di satu paket tidak menutupi kekurangan paket lain; sisa = yang masih harus dikejar
+    const rc = base.filter((r) => r.recv), sum2 = (f) => rc.reduce((a, r) => a + f(r), 0);
+    const kpi = (lab, tgt, got, raw, unit, extra, sentTgt) => {
+      const p = tgt ? got / tgt : 0;
+      return `<div class="kpi-sd"><div class="kpi-h">${lab}</div>
+        <div class="kpi-n"><b>${int(got)}</b> / ${int(tgt)} <span class="muted">${unit}</span></div>
+        <div class="kpi-bar" role="img" aria-label="${pct(p)}"><i style="width:${Math.min(100, p * 100)}%"></i></div>
+        <div class="kpi-r"><span><b>${pct(p)}</b> ${L2('tercapai', 'achieved')}</span><span class="down"><b>${int(tgt - got)}</b> ${L2('sisa dikejar', 'left to chase')}</span></div>
+        <small class="muted">${L2(`Total ${unit} masuk: ${int(raw)}`, `Total ${unit} posted: ${int(raw)}`)}${extra} · ${L2(`target semua paket terkirim: ${int(sentTgt)}`, `target for all sent packages: ${int(sentTgt)}`)}</small></div>`;
+    };
+    const lsMin = sum2((r) => r.menit);
+    const kpiHTML = `<section class="q"><h2>KPI Seeding${info(L2('Target = jumlah produk × SOW, dari paket yang sudah diterima. Tercapai dihitung maksimal sebesar target tiap paket, jadi konten berlebih di satu paket tidak menutupi kekurangan paket lain. Sisa = yang masih harus dikejar.',
+        'Target = product count × SOW, from received packages. Achieved is capped at each package’s target, so extra content in one package does not cover another’s shortfall. Left = what still needs to be chased.'))}</h2>
+      <div class="kpi-sd-row">
+        ${kpi('Short Video (SV)', sum2((r) => r.tSv), sum2((r) => Math.min(r.nSv, r.tSv)), sum2((r) => r.nSv), 'video', '', base.reduce((a, r) => a + r.tSv, 0))}
+        ${kpi('Live Streaming (LS)', sum2((r) => r.tLs), sum2((r) => Math.min(r.nLs, r.tLs)), sum2((r) => r.nLs), L2('sesi', 'sessions'), ` · ${hm(lsMin)} ${jam}`, base.reduce((a, r) => a + r.tLs, 0))}
+      </div></section>`;
+    return `${kpiHTML}<section class="q"><div class="stats">
         ${stat(int(base.length), L2('Paket dikirim', 'Packages sent'))}${stat(int(recvN), L2('Sudah diterima', 'Received'))}
         ${stat(int(cnt('selesai')), `${seedSt('selesai')}${recvN ? ` · ${pct(cnt('selesai') / recvN)}` : ''}`)}
         ${stat(int(cnt('kurang')), seedSt('kurang'))}${stat(int(cnt('belum')), seedSt('belum'))}${stat(int(cnt('proses')), seedSt('proses'))}</div></section>
