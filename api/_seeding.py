@@ -11,7 +11,19 @@ import re
 TAB_RX = re.compile(r'^\s*\[kumulatif\] creator list', re.I)
 BULAN = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'mei': 5, 'may': 5, 'jun': 6, 'jul': 7, 'agu': 8, 'ags': 8, 'aug': 8,
          'sep': 9, 'okt': 10, 'oct': 10, 'nov': 11, 'des': 12, 'dec': 12}
-SOW_SV, SOW_LS = 2, 1
+SOW_SV, SOW_LS = 2, 1  # per 1 produk; target paket = jumlah produk x ini (user 22 Des 2026)
+
+
+def prod_qty(text):
+    """Jumlah produk di "Product to send": tiap baris '2x MenstruHeat' = 2, baris tanpa 'Nx' = 1. Kosong -> 1 (paket tetap 1 produk)."""
+    n = 0
+    for line in str(text or '').splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m = re.match(r'(\d+)\s*[x×]\s*', line, re.I)
+        n += int(m.group(1)) if m else 1
+    return n or 1
 
 
 def _norm(v):
@@ -61,7 +73,7 @@ def build(titles, batch, quote, videos, lives, year, serial_date, live_minutes, 
     head = [_norm(v) for v in rows[h]]
     col = lambda *names: next((i for i, v in enumerate(head) if v in names), None)  # noqa: E731
     ci = {'u': col('creatorusername'), 'nama': col('namalengkap'), 'bulan': col('bulan'), 'kirim': col('tgldikirim'),
-          'status': col('statusproduct', 'statusproduk'), 'terima': col('tglditerima')}
+          'status': col('statusproduct', 'statusproduk'), 'terima': col('tglditerima'), 'prod': col('producttosend', 'produk')}
     g = lambda r, k: (r[ci[k]] if ci[k] is not None and ci[k] < len(r) else '')  # noqa: E731
 
     pk = []
@@ -71,7 +83,7 @@ def build(titles, batch, quote, videos, lives, year, serial_date, live_minutes, 
             continue
         recv = parse_tgl(g(r, 'terima'), year, serial_date)
         pk.append({'u': u, 'nama': str(g(r, 'nama')).strip(), 'bulan': str(g(r, 'bulan')).strip(),
-                   'kirim': str(g(r, 'kirim')).strip(), 'status': str(g(r, 'status')).strip(), 'recv': recv,
+                   'kirim': str(g(r, 'kirim')).strip(), 'prod': str(g(r, 'prod')).strip(), 'status': str(g(r, 'status')).strip(), 'recv': recv,
                    'recv_raw': str(g(r, 'terima')).strip(), 'sv': {}, 'ls': []})
 
     by_u = {}
@@ -109,6 +121,6 @@ def build(titles, batch, quote, videos, lives, year, serial_date, live_minutes, 
     out = [[p['u'], p['nama'], p['bulan'], p['kirim'], p['status'],
             p['recv'].isoformat() if p['recv'] else '',
             [[d.isoformat(), n] for d, n in sorted(p['sv'].items())],
-            [[d.isoformat(), mnt] for d, mnt in sorted(p['ls'])], wa.get(p['u'], '')] for p in pk]
+            [[d.isoformat(), mnt] for d, mnt in sorted(p['ls'])], wa.get(p['u'], ''), p['prod'], prod_qty(p['prod'])] for p in pk]
     unparsed = sum(1 for p in pk if p['recv_raw'] and not p['recv'])
     return {'sow': {'sv': SOW_SV, 'ls': SOW_LS}, 'tab': tab, 'rows': out, 'unparsed': unparsed}
