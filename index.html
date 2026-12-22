@@ -293,6 +293,7 @@
   .pill.sd-selesai{background:#e3f4e8;color:#17663a}.pill.sd-kurang{background:#fff1cc;color:#7a5200}
   .pill.sd-belum{background:#fde2e1;color:#a3221b}.pill.sd-proses{background:#eceff3;color:#55606e}
   b.up{color:#17663a} b.down{color:#a3221b}
+  ul.sd-prod{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--muted);line-height:1.4}
   tr.detail td{background:var(--bg)}
   .mini{width:100%;font-size:13px}
   /* penanda periode di tabel Creator: biru = periode ini, oranye = bulan lalu */
@@ -3402,7 +3403,8 @@
     const body = view.map((r) => `<tr>
       <td><b>${esc(r.u)}</b>${r.nama ? `<br><small class="muted">${esc(r.nama)}</small>` : ''}<br>
         <a class="tt" href="https://www.tiktok.com/@${encodeURIComponent(r.u)}" target="_blank" rel="noopener">TikTok</a>${r.wa ? ` <a class="tt wa" href="https://wa.me/${r.wa}" target="_blank" rel="noopener" title="+${r.wa}">WhatsApp</a>` : ''}</td>
-      <td>${esc(r.bulan || '-')}<br><small class="muted">kirim ${esc(r.kirim || '-')}${r.stProd ? ' · ' + esc(r.stProd) : ''}</small><br><small title="${esc(r.prod)}"><b>${int(r.qty)} produk</b> · target ${r.tSv} SV + ${r.tLs} LS</small></td>
+      <td>${esc(r.bulan || '-')}<br><small class="muted">kirim ${esc(r.kirim || '-')}${r.stProd ? ' · ' + esc(r.stProd) : ''}</small><br><small><b>${int(r.qty)} produk</b> · target ${r.tSv} SV + ${r.tLs} LS</small>
+        ${r.prod ? `<ul class="sd-prod">${r.prod.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</td>
       <td>${r.recv ? `${seedDate(r.recv)}<br><small class="muted">${int(r.hari)} hari lalu</small>` : '<span class="muted">-</span>'}</td>
       <td>${r.recv ? `${ok(r.nSv, r.tSv)} video<br><small>${list(r.sv, svTxt)}</small>` : '-'}</td>
       <td>${r.recv ? `${ok(r.nLs, r.tLs)} sesi${r.menit ? ` · ${hm(r.menit)} jam` : ''}<br><small>${list(r.ls, lsTxt, 3)}</small>` : '-'}</td>
@@ -3426,7 +3428,7 @@
         </div>
         ${sd.unparsed ? `<p class="cap">${int(sd.unparsed)} Tgl Diterima di sheet tidak terbaca formatnya, paket itu dianggap belum diterima.</p>` : ''}
         ${rows.length ? `<div class="tablewrap"><table class="ctbl"><caption class="sr">Tracker seeding sample</caption>
-          <thead><tr><th>Creator</th><th>Bulan / kirim</th><th>Diterima</th><th>SV</th><th>LS</th><th>Status</th></tr></thead>
+          <thead><tr><th>Creator</th><th>Bulan / produk</th><th>Diterima</th><th>SV</th><th>LS</th><th>Status</th></tr></thead>
           <tbody>${body}</tbody></table></div>
           <div class="pager"><button type="button" data-page="${hal - 1}" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button>
             <span>Halaman ${hal} dari ${pages}</span>
