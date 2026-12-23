@@ -408,7 +408,7 @@
     const fk = u.fk, nTarget = tG;
     const base = landAvg, gap = nTarget ? Math.max(0, nTarget - base) : null;
     const rows = planRows(cur), seg = segmentRows(rows);
-    const prevMap = A.prev ? new Map(planRows(A.prev).map((r) => [r.u.toLowerCase(), r])) : null;
+    const prevMap = A.prev && !A.prev.broken ? new Map(planRows(A.prev).map((r) => [r.u.toLowerCase(), r])) : null;
     const p75 = seg ? quantile(rows.filter((r) => r.gmv > 0).map((r) => r.gmv), 0.75) * scale : 0;  // batas wajar: level creator papan atas
     const inRoster = new Set(rows.map((r) => r.u.toLowerCase())), cands = [];
     if (seg) for (const r of rows) {

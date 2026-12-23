@@ -128,37 +128,57 @@ def month_out(mo, videos, lives, generated):
     tw = lambda key, n: ((target.get(key) or [None] * 5) + [None] * 5)[n - 1]  # noqa: E731
     slot = lambda arr, k: arr[k] if arr else 0  # noqa: E731
 
+    # SAMA DENGAN INT (index.html, persiapan bulan & periodSummary; user 23 Des 2026): minggu yang dihitung, cut off,
+    # status konten per creator dan jumlah video/live memakai aturan yang persis sama, supaya angka INT = EXT.
+    src = mo.get('creators', [])
+    avail_c, part = mo.get('contentAvail') or {}, mo.get('contentPartial') or {}
+    known = lambda kind: avail_c.get(kind) is not False and not part.get(kind)  # noqa: E731  (contentKnown)
+    vid_ok, live_ok = known('video'), known('live')
+    wk_tot = []
+    for w in mo.get('weeks', []):
+        k = w['n'] - 1
+        g = sum(slot(c[3], k * 3 + j) + slot(c[4], k * 3 + j) for c in src for j in range(3))
+        v = sum(slot(c[5], k) for c in src) + sum((a or [0] * 5)[k] or 0 for a in (mo.get('vbExtra') or {}).values())
+        lv = sum(slot(c[6], k) for c in src)
+        wk_tot.append((w, g, v, lv))
+    na = [w['n'] for w, *_ in wk_tot if avail and avail[w['n'] - 1] is False]
+    with_data = [w['n'] for w, g, v, lv in wk_tot if (not w['n'] in na if avail else (g > 0 or v > 0 or lv > 0))]
+    last = with_data[-1] if with_data else 0
+    complete = generated >= datetime.date(y + (m == 12), m % 12 + 1, 1)
+    ws = [w['n'] for w, *_ in wk_tot if (complete or w['n'] <= (last or len(wk_tot))) and w['n'] not in na]  # weeksOf(mo, 0)
+
     creators, channels, posting = [], [0, 0, 0], 0
-    for c in mo.get('creators', []):
-        g = [sum(slot(c[3], k * 3 + j) + slot(c[4], k * 3 + j) for k in range(5)) for j in range(3)]
+    for c in src:
+        g = [sum(slot(c[3], (n - 1) * 3 + j) + slot(c[4], (n - 1) * 3 + j) for n in ws) for j in range(3)]
         channels = [a + b for a, b in zip(channels, g)]
-        posting += 1 if sum(c[5] or [0]) + sum(c[6] or [0]) > 0 else 0
-        # jumlah konten (video + live) per creator untuk halaman Proyeksi & Plan; None = rincian konten tidak terbaca
-        konten = None if c[5] is None and c[6] is None else round(sum(c[5] or [0]) + sum(c[6] or [0]))
-        creators.append([c[0], *(round(v) for v in g), konten])
+        vid, live = sum(slot(c[5], n - 1) for n in ws), sum(slot(c[6], n - 1) for n in ws)
+        err = c[7] if len(c) > 7 and c[7] else 0
+        c_known = avail_c.get('video') is not False and avail_c.get('live') is not False and not err & 3
+        konten = round(vid + live)
+        posting += 1 if konten > 0 else 0
+        # jumlah konten untuk Proyeksi & Plan; None = status 'tak-tahu' di INT (0 konten dan rincian tidak terbaca)
+        creators.append([c[0], *(round(v) for v in g), konten if konten > 0 or c_known else None])
 
     weeks = []
-    for w in ([] if broken else mo.get('weeks', [])):
+    for w, g_, v_, lv_ in ([] if broken else wk_tot):
         n, k = w['n'], w['n'] - 1
-        has = not (avail and not avail[k])
-        g = [sum(slot(c[3], k * 3 + j) + slot(c[4], k * 3 + j) for c in mo.get('creators', [])) for j in range(3)]
+        has = n not in na
+        g = [sum(slot(c[3], k * 3 + j) + slot(c[4], k * 3 + j) for c in src) for j in range(3)]
         weeks.append({'n': n, 'from': w['from'], 'to': w['to'],
                       'ls': round(g[0]) if has else None, 'sv': round(g[1]) if has else None,
                       'sl': round(g[2]) if has else None, 'target': tw('weekly', n) or None,
-                      'vid': round(sum(slot(c[5], k) for c in mo.get('creators', []))),
-                      'live': round(sum(slot(c[6], k) for c in mo.get('creators', []))),
+                      'vid': round(v_), 'live': round(lv_),
                       'tVid': tw('weeklySv', n) or None, 'tLive': tw('weeklyLs', n) or None})
 
-    # cut off = hari data: bulan sudah lewat -> penuh; selain itu teks "Cut off" sheet, lalu hari terakhir yang ada GMV
+    # cut off = hari data (sama dengan INT): bulan sudah lewat -> penuh; selain itu hari terakhir yang ada GMV harian,
+    # kalau tidak ada data harian -> tanggal akhir minggu terakhir yang ada datanya
     daily = mo.get('daily') or {}
     last_gmv = max((k + 1 for k, t in enumerate(daily.get('total') or []) if any(t)), default=0)
-    cut = re.match(r'(\d{1,2})', str(mo.get('cutoff') or ''))
-    if generated >= datetime.date(y + (m == 12), m % 12 + 1, 1):
-        cutoff = days
-    else:
-        cutoff = int(cut.group(1)) if cut and 1 <= int(cut.group(1)) <= days else last_gmv
+    last_wk = next((w for w, *_ in wk_tot if w['n'] == last), None)
+    cutoff = days if complete else min(days, last_gmv or (last_wk['to'] if last_wk else 0))
 
-    sum_vid, sum_live = sum(w['vid'] for w in weeks), sum(w['live'] for w in weeks)
+    sum_vid = sum(v for _, _, v, _ in wk_tot) if vid_ok else None
+    sum_live = sum(lv for _, _, _, lv in wk_tot) if live_ok else None
     actual = lambda key, fallback: official.get(key) if official.get(key) is not None else fallback  # noqa: E731
     roster = {c[0].lower(): c[0] for c in mo.get('creators', [])}
     prefix = mo['key'] + '-'
