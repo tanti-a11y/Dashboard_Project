@@ -370,8 +370,15 @@
     const gp = known.filter((r) => r.konten > 0 && r.gmv > 0).map((r) => r.gmv / r.konten);
     return { xT: median(xs), yT: median(ys), medGpk: median(gp) };
   }
+  // format angka halaman Proyeksi & Plan = format INT (1 desimal untuk %, rb/jt), supaya angka yang tampil sama persis
+  const nf1 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
+  const pcI = (x) => (x == null || !isFinite(x) ? '—' : nf1.format(x * 100) + '%');
+  const rpI = (x) => { const a = Math.abs(x || 0), s = x < 0 ? '-' : '', en = LANG === 'en';
+    return a >= 1e9 ? `${s}Rp${nf1.format(a / 1e9)}${en ? 'B' : ' M'}` : a >= 1e6 ? `${s}Rp${nf1.format(a / 1e6)}${en ? 'M' : ' jt'}`
+      : a >= 1e3 ? `${s}Rp${nf1.format(a / 1e3)}${en ? 'k' : ' rb'}` : `${s}Rp${num(Math.round(a))}`; };
   const plink = (name) => `<button type="button" class="cpick" data-pc="${b(name)}">${b(name)}</button>`;
   function pagePlan(A) {
+    const rp = rpI, pc = pcI;
     const { cur, el, full, gmv } = A, dim = cur.days, M = A.M, nm = BULAN[cur.m];
     const tIn = u.tgt[cur.key] > 0 ? u.tgt[cur.key] * 1e6 : null, tG = tIn || A.target || null;  // target manual per bulan (sama dengan INT)
     u.planChart = null;
@@ -474,28 +481,48 @@
   // ---- kebutuhan untuk capai target (meniru INT; user 23 Des 2026). Rasio dari realisasi bulan yang dipilih.
   //      Data external tidak memuat durasi live dan jumlah semua video ber-GMV, jadi baris jam LS & video convert tidak ada.
   function planNeeds(A, T, label, bare) {
-    const { cur, gmv } = A;
+    const rp = rpI, pc = pcI, { cur, gmv } = A;
     if (!T || !(gmv > 0)) return '';
     const ch = cur.channels, share = (x) => x / gmv, ceil = (x) => (isFinite(x) && x > 0 ? Math.ceil(x) : null);
-    const svT = T * share(ch.sv), lsT = T * share(ch.ls), slT = T * share(ch.sl), ber = A.cr.length, posting = cur.posting || 0;
-    const vid = cur.kpi.sv[1], sess = cur.kpi.ls[1];
-    const gpv = vid ? ch.sv / vid : null, gpb = ber ? gmv / ber : null, needBer = gpb ? ceil(T / gpb) : null;
-    const ppb = ber ? posting / ber : null, gps = sess ? ch.ls / sess : null;
+    const ls = ch.ls, sv = ch.sv, sl = ch.sl, ber = A.cr.length, posting = cur.posting || 0;
+    const conv = cur.nConv || 0, newV = cur.nVid, sess = cur.nLive;
+    // durasi live per hari dari data harian (sama dengan INT): content[u] = [hari, video, live, menit], creators[u] = [hari, ls, sv, sl]
+    let dur = 0; const buckets = [[0, 60], [60, 120], [120, 180], [180, 1e9]].map(([a, c]) => ({ a, b: c, n: 0, g: 0 }));
+    const dc = (cur.daily && cur.daily.content) || {}, dg = (cur.daily && cur.daily.creators) || {};
+    for (const [usr, rows] of Object.entries(dc)) {
+      const gm = new Map((dg[usr] || []).map(([d, ...v]) => [d, v]));
+      for (const [d, , lv, mn] of rows) {
+        if (!lv) continue;
+        dur += mn || 0;
+        const per = (mn || 0) / lv, gd = gm.get(d), bk = buckets.find((x) => per >= x.a && per < x.b);
+        if (bk && mn) { bk.n += lv; bk.g += gd ? gd[0] : 0; }
+      }
+    }
+    const svT = T * share(sv), lsT = T * share(ls), slT = T * share(sl);
+    const gpc = conv ? sv / conv : null, rate = conv && newV ? Math.min(1, conv / newV) : null;
+    const needConv = gpc ? ceil(svT / gpc) : null, needNew = needConv && rate ? ceil(needConv / rate) : null;
+    const gpb = ber ? gmv / ber : null, needBer = gpb ? ceil(T / gpb) : null;
+    const ppb = ber ? posting / ber : null, needPost = needBer && ppb ? ceil(needBer * ppb) : null;
+    const gps = sess ? ls / sess : null, gph = dur ? ls / (dur / 60) : null;
+    const best = buckets.filter((x) => x.n >= 5).sort((x, y) => y.g / y.n - x.g / x.n)[0];
+    const bLabel = (x) => (x.b > 1e8 ? '≥ 3 jam' : `${x.a / 60}–${x.b / 60} jam`);
     const vs = (x) => (x ? ` · target sheet ${num(x)}` : '');
     const row = (k, v, how) => `<tr><td>${k}</td><td class="num"><b>${v == null ? '—' : typeof v === 'number' ? num(v) : v}</b></td><td>${how}</td></tr>`;
     const rows = [
-      row('GMV SV yang dibutuhkan', rpFull(svT), `${pc(share(ch.sv))} dari target (porsi SV ${BULAN[cur.m]})`),
-      row('Video SV yang harus diposting', gpv ? ceil(svT / gpv) : null, gpv ? `${rpFull(svT)} ÷ ${rp(gpv)} per video (${num(vid)} video)${vs(cur.kpi.sv[0])}` : 'Jumlah video belum terbaca'),
+      row('GMV SV yang dibutuhkan', rpFull(svT), `${pc(share(sv))} dari target (porsi SV ${BULAN[cur.m]} ${cur.year})`),
+      row('Video SV yang convert (ber-GMV)', needConv, gpc ? `${rpFull(svT)} ÷ ${rp(gpc)} per video ber-GMV (${num(conv)} video ber-GMV)` : 'Belum ada video ber-GMV di bulan ini'),
+      row('Video SV baru yang harus diposting', needNew, rate ? `${pc(rate)} video baru convert (${num(conv)} dari ${num(newV)})${vs(cur.kpi.sv[0])}` : 'Jumlah video baru belum terbaca'),
       row('Creator ber-GMV', needBer, gpb ? `${rp(gpb)} per creator ber-GMV (sekarang ${num(ber)})` : '—'),
-      row('Creator aktif posting', needBer && ppb ? ceil(needBer * ppb) : null, ppb ? `${num(posting)} posting : ${num(ber)} ber-GMV${vs(cur.kpi.creator[0])}` : '—'),
-      ...(ch.ls > 0 || sess ? [
-        row('GMV LS yang dibutuhkan', rpFull(lsT), `${pc(share(ch.ls))} dari target`),
-        row('Sesi LS', gps ? ceil(lsT / gps) : null, gps ? `${rp(gps)} per sesi (${num(sess)} sesi)${vs(cur.kpi.ls[0])}` : 'Jumlah sesi belum terbaca')] : []),
-      ...(slT > 0 ? [row('GMV Sharelink', rpFull(slT), `${pc(share(ch.sl))} dari target`)] : []),
+      row('Creator aktif posting', needPost, ppb ? `${num(posting)} posting : ${num(ber)} ber-GMV${vs(cur.kpi.creator[0])}` : '—'),
+      row('GMV LS yang dibutuhkan', rpFull(lsT), `${pc(share(ls))} dari target`),
+      row('Sesi LS', gps ? ceil(lsT / gps) : null, gps ? `${rp(gps)} per sesi (${num(sess)} sesi)${vs(cur.kpi.ls[0])}` : 'Jumlah sesi belum terbaca'),
+      row('Jam LS yang harus di-generate', gph ? ceil(lsT / gph) : null, gph ? `${rp(gph)} per jam live (${num(Math.round(dur / 60))} jam)` : 'Durasi live belum terbaca'),
+      row('Durasi terbaik per sesi', best ? bLabel(best) : null, best ? `GMV ${rp(best.g / best.n)} per sesi (${num(best.n)} sesi); rata-rata sekarang ${sess && dur ? num(Math.round(dur / sess)) + ' menit' : '—'} per sesi` : 'Belum cukup sesi ber-durasi'),
+      ...(slT > 0 ? [row('GMV Sharelink', rpFull(slT), `${pc(share(sl))} dari target`)] : []),
     ].join('');
     const table = `<div class="tw"><table><thead><tr><th>Kebutuhan</th><th class="num">Jumlah</th><th>Dasar hitungan</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     if (bare) return table;
-    return `<section class="card"><h2>Kebutuhan untuk capai target ${label} (${rpFull(T)})${info('Dihitung dari rasio realisasi bulan ini: porsi GMV per channel, GMV per video, GMV per creator, GMV LS per sesi. Perkiraan, bukan janji.')}</h2>${table}</section>`;
+    return `<section class="card"><h2>Kebutuhan untuk capai target ${label} (${rpFull(T)})${info('Dihitung dari rasio realisasi bulan ini: porsi GMV per channel, GMV per video ber-GMV, persen video baru yang convert, GMV per creator, GMV LS per sesi dan per jam. Durasi terbaik = kelompok durasi sesi dengan GMV per sesi tertinggi (minimal 5 sesi). Perkiraan, bukan janji.')}</h2>${table}</section>`;
   }
   // ---- proyeksi bulan depan dari histori bulanan (meniru INT). Bulan berjalan = landing pace rata-rata.
   function monthValue(m) {
@@ -504,6 +531,7 @@
     return { m, gmv: el >= m.days ? g : g * m.days / el, est: el < m.days };
   }
   function planForecast(A) {
+    const rp = rpI, pc = pcI;
     const i = u.mi, cur = A.cur, basis = u.fb === 1 ? 1 : 3;
     const nY = cur.m === 12 ? cur.year + 1 : cur.year, nM = cur.m % 12 + 1, nKey = `${nY}-${String(nM).padStart(2, '0')}`, nName = `${BULAN[nM]} ${nY}`, nDim = new Date(nY, nM, 0).getDate();
     const hist = K.months.slice(0, i + 1).map(monthValue).filter(Boolean).slice(-basis - 1), use = hist.slice(-basis), ys = use.map((h) => h.gmv), last = ys[ys.length - 1];
@@ -717,7 +745,7 @@
     'Realisasi bulan itu': "That month's actual", 'Pace rata-rata': 'Average pace', 'Selisih yang harus ditambah': 'Gap to close', 'Sudah di atas target': 'Already above target', 'Fokus pertahankan': 'Focus on maintaining',
     'Ritme per minggu': 'Weekly pace', Langkah: 'Action', 'Konten/bln (setara)': 'Content/mo (equiv.)', 'GMV/bln (setara)': 'GMV/mo (equiv.)', 'Target dorongan': 'Push target',
     'Kontribusi ke plan': 'Contribution to plan', 'Pace rata-rata harian': 'Average daily pace', 'Pace 7 hari terakhir': 'Last-7-day pace', 'Pace yang dibutuhkan': 'Required pace', 'Kebutuhan': 'Need', 'Jumlah': 'Amount', 'Dasar hitungan': 'Basis',
-    'GMV SV yang dibutuhkan': 'SV GMV needed', 'Video SV yang harus diposting': 'SV videos to post', 'Creator ber-GMV': 'Creators with GMV', 'Creator aktif posting': 'Active posting creators', 'GMV LS yang dibutuhkan': 'LS GMV needed', 'Sesi LS': 'LS sessions', 'GMV Sharelink': 'Sharelink GMV',
+    'GMV SV yang dibutuhkan': 'SV GMV needed', 'Video SV yang convert (ber-GMV)': 'Converting SV videos (with GMV)', 'Video SV baru yang harus diposting': 'New SV videos to post', 'Jam LS yang harus di-generate': 'LS hours to generate', 'Durasi terbaik per sesi': 'Best duration per session', 'Belum cukup sesi ber-durasi': 'Not enough sessions with duration', 'Durasi live belum terbaca': 'Live duration not available', 'Jumlah sesi belum terbaca': 'Session count not available', 'Jumlah video baru belum terbaca': 'New video count not available', 'Belum ada video ber-GMV di bulan ini': 'No converting videos this month', 'Creator ber-GMV': 'Creators with GMV', 'Creator aktif posting': 'Active posting creators', 'GMV LS yang dibutuhkan': 'LS GMV needed', 'Sesi LS': 'LS sessions', 'GMV Sharelink': 'Sharelink GMV',
     'Basis histori': 'History basis', '1 bulan terakhir': 'Last 1 month', '3 bulan terakhir': 'Last 3 months', 'Perkiraan achievement': 'Expected achievement', 'Pace harian yang dibutuhkan': 'Daily pace needed', Metode: 'Method', 'Proyeksi GMV': 'Projected GMV',
     'Tren linear': 'Linear trend', 'Rata-rata bergerak tertimbang (1-2-3)': 'Weighted moving average (1-2-3)', 'Gabungan tren + WMA (utama)': 'Blend of trend + WMA (main)', 'Naive (sama dengan bulan ini)': 'Naive (same as this month)', 'GMV bulanan': 'Monthly GMV', Proyeksi: 'Projection',
     'Target bulan dari sheet': 'Monthly target from sheet', 'Dari sheet': 'From sheet', 'Diisi manual': 'Entered manually', 'Belum ada histori bulanan yang cukup.': 'Not enough monthly history yet.', 'Isi target untuk menghitung kebutuhan SV, LS dan creator.': 'Enter a target to calculate SV, LS and creator needs.', Kumulatif: 'Cumulative', 'Aktifkan lagi': 'Reactivate', 'Naikkan posting': 'Post more', 'Coaching konten': 'Content coaching', '(tidak di roster)': '(not in roster)',

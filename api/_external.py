@@ -194,6 +194,11 @@ def month_out(mo, videos, lives, generated):
                 'sv': [target.get('sv') or None, actual('sv', sum_vid)],
                 'ls': [target.get('ls') or None, actual('ls', sum_live)]},
         'creators': creators, 'posting': posting,
+        # untuk "Kebutuhan untuk capai target" (sama dengan INT periodSummary): video/live dari rincian creator di minggu
+        # yang dihitung (None = tab konten tidak terbaca) dan jumlah video ber-GMV bulan ini
+        'nVid': round(sum(slot(c[5], n - 1) for c in src for n in ws)) if vid_ok else None,
+        'nLive': round(sum(slot(c[6], n - 1) for c in src for n in ws)) if live_ok else None,
+        'nConv': sum(1 for v in videos if str(v[0]).startswith(prefix) and v[3] > 0),
         'products': [[p[0], p[1], p[3], p[4]] for p in products],
         'videos': [{'c': v[1], 'd': v[0], 'gmv': v[3], 'p': v[4],
                     'url': f'https://www.tiktok.com/@{v[1]}/video/{v[2]}' if str(v[2]).isdigit() else ''}
