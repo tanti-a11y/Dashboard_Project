@@ -570,7 +570,7 @@
     Ringkasan: 'Summary', Creator: 'Creators', Produk: 'Products', Konten: 'Content', Kampanye: 'Campaigns', 'Peta Creator': 'Creator Map', 'Proyeksi & Plan': 'Projection & Plan',
     Keluar: 'Log out', 'Buat kode': 'Create code', 'Buat kode akses': 'Create access code', 'Sumber: laporan tim WEI, diperbarui otomatis.': 'Source: WEI team reports, updated automatically.',
     'Masuk dengan akun Google untuk melihat performa affiliate.': 'Sign in with your Google account to view affiliate performance.', 'Punya kode akses dari tim WEI?': 'Have an access code from the WEI team?',
-    'Email Anda': 'Your email', 'Kode akses': 'Access code', 'Kode 8 karakter': '8-character code', 'Masuk dengan kode': 'Sign in with code', 'Kebijakan privasi': 'Privacy policy',
+    'Email Anda': 'Your email', 'Masuk dengan email terdaftar': 'Sign in with your registered email', 'Masuk': 'Sign in', 'Email ini belum terdaftar. Hubungi tim Warna Emas Indonesia.': 'This email is not registered. Contact the Warna Emas Indonesia team.', 'Kode akses': 'Access code', 'Kode 8 karakter': '8-character code', 'Masuk dengan kode': 'Sign in with code', 'Kebijakan privasi': 'Privacy policy',
     'Email penerima': 'Recipient email', 'Salin pesan': 'Copy message', Tersalin: 'Copied', Tutup: 'Close', 'Mohon tunggu…': 'Please wait…', 'Memeriksa akses…': 'Checking access…',
     'Untuk orang di luar WEI. Siapa pun yang menerima kode ini bisa melihat dashboard.': 'For people outside WEI. Anyone who receives this code can view the dashboard.',
     'Tidak bisa menghubungi server. Coba lagi.': 'Cannot reach the server. Try again.', 'Gagal. Coba lagi.': 'Failed. Try again.', 'Login gagal. Coba lagi.': 'Sign-in failed. Try again.',
@@ -783,7 +783,9 @@
   // email di luar daftar akses: masuk dengan kode yang dibuat tim WEI
   function showCodeLogin(msg) {
     $('#lcode').hidden = false;
-    codeForm($('#fcode'), msg, () => ({ email: $('#cmail').value, code: $('#ccode').value }), () => location.reload());
+    // email terdaftar: cukup email. Kode akses (dari tim WEI) opsional, dibuka lewat tautan
+    $('#tcode').onclick = (e) => { e.preventDefault(); $('#ccode').hidden = false; $('#ccode').required = true; $('#ccode').focus(); e.target.hidden = true; };
+    codeForm($('#fcode'), msg, () => ($('#ccode').hidden ? { email: $('#cmail').value } : { email: $('#cmail').value, code: $('#ccode').value }), () => location.reload());
   }
   // tim WEI: buat kode untuk satu email lalu teruskan sendiri
   function setupInvite() {

@@ -3,7 +3,7 @@
   GET    -> {clientId, email|null, name, idleIn, ended}  status sesi BACA SAJA (tidak memperpanjang sesi)
   POST   -> {credential: <ID token Google>} -> set cookie sesi kalau email diizinkan
             login kode (dashboard external saja): {invite: email} dari sesi tim -> {code, until};
-            {email, code} -> set cookie sesi
+            {email, code} -> set cookie sesi; {email} saja -> set cookie bila email terdaftar persis di ALLOWED_EMAILS
   PUT    -> perpanjang sesi karena ada interaksi pengguna (a = sekarang; batas mutlak x tetap). Sesi tidak sah -> 401
   DELETE -> hapus cookie (Keluar). ?sid=<id>: hanya bila cookie saat ini sesi itu (sesi login yang lebih baru dibiarkan)
 """
@@ -53,7 +53,11 @@ class handler(BaseHTTPRequestHandler):
             code, until = _code.create(email)
             print(f"kode dibuat: untuk={email} oleh={team['e']}")
             return self._send(200, {'email': email, 'code': code, 'until': until})
-        if not _code.verify(email, data.get('code')):
+        if not data.get('code'):  # email saja: hanya email yang terdaftar persis di ALLOWED_EMAILS
+            if not _auth.email_only_allowed(email):
+                print(f'login email ditolak: email={email}')
+                return self._send(403, {'error': 'Email ini belum terdaftar. Hubungi tim Warna Emas Indonesia.'})
+        elif not _code.verify(email, data.get('code')):
             return self._send(403, {'error': 'Kode salah atau sudah kedaluwarsa.'})
         print(f'login kode: email={email}')
         name = email.partition('@')[0]

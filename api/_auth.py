@@ -146,6 +146,15 @@ def deny_reason(email, hosted_domain, verified):
     return 'Akun ini tidak termasuk daftar akses.'
 
 
+def email_only_allowed(email):
+    """Login email saja (tanpa Google/kode; keputusan user 23 Des 2026): hanya email yang TERTULIS PERSIS di
+    ALLOWED_EMAILS. Entri domain (@pzcussons.com) dan ALLOWED_DOMAINS tidak ikut, supaya email tebakan di domain
+    itu tidak bisa masuk. Risiko yang diterima: siapa pun yang tahu email terdaftar bisa melihat dashboard."""
+    email = (email or '').lower()
+    emails = {e.strip().lower() for e in os.environ.get('ALLOWED_EMAILS', '').split(',') if e.strip()}
+    return bool(email) and not email.startswith('@') and email in emails
+
+
 def is_allowed(email, hosted_domain):
     # Domain diizinkan lewat akun Workspace (hd) ATAU akun Google pribadi yang memakai email domain itu
     # (keputusan user 2026-10-11). Email harus sudah terverifikasi Google (dicek di deny_reason saat login).
