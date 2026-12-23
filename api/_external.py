@@ -188,6 +188,7 @@ def month_out(mo, videos, lives, generated):
 
     return {
         'key': mo['key'], 'year': y, 'm': m, 'days': days, 'cutoff': cutoff, 'broken': broken,
+        'lastWeek': last, 'complete': complete,  # sama dengan INT mo._last / mo._complete (minggu periode & pembanding)
         'weeks': weeks, 'channels': dict(zip(('ls', 'sv', 'sl'), (round(v) for v in channels))),
         'kpi': {'gmv': [target.get('gmv') or None, round(sum(channels))],
                 'creator': [target.get('creator') or None, official.get('acquire')],

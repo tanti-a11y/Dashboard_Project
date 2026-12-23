@@ -22,14 +22,15 @@
   const b = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (x, d = 0) => (x || 0).toLocaleString('id-ID', { maximumFractionDigits: d });
   const rpFull = (x) => 'Rp' + num(Math.round(x || 0));
+  // format angka = format dashboard INT (user 23 Des 2026: angka INT dan EXT harus tally): rb/jt/M dan persen 1 desimal
   function rp(x) {
     const a = Math.abs(x || 0), s = x < 0 ? '-' : '';
-    if (a >= 1e9) return `${s}Rp${num(a / 1e9, 2)}${LANG === 'en' ? 'B' : ' M'}`;
-    if (a >= 1e6) return `${s}Rp${num(a / 1e6, 2)}${LANG === 'en' ? 'M' : ' jt'}`;
-    if (a >= 1e3) return `${s}Rp${num(Math.round(a / 1e3))}${LANG === 'en' ? 'k' : ' rb'}`;
+    if (a >= 1e9) return `${s}Rp${num(a / 1e9, 1)}${LANG === 'en' ? 'B' : ' M'}`;
+    if (a >= 1e6) return `${s}Rp${num(a / 1e6, 1)}${LANG === 'en' ? 'M' : ' jt'}`;
+    if (a >= 1e3) return `${s}Rp${num(a / 1e3, 1)}${LANG === 'en' ? 'k' : ' rb'}`;
     return `${s}Rp${num(Math.round(a))}`;
   }
-  const pc = (x, d = 0) => (x == null || !isFinite(x) ? '—' : num(x * 100, d) + '%');
+  const pc = (x) => (x == null || !isFinite(x) ? '—' : num(x * 100, 1) + '%');
   const signed = (x) => (x >= 0 ? '+' : '') + pc(x);
   const sum = (a, f = (v) => v) => a.reduce((s, v) => s + (f(v) || 0), 0);
   const total = (c) => c.ls + c.sv + c.sl;
@@ -59,18 +60,28 @@
   function analyze(i) {
     const cur = K.months[i], prev = prevOf(i), el = cur.cutoff || 0, full = el >= cur.days;
     const gmv = cur.kpi.gmv[1], target = cur.kpi.gmv[0] || 0;
-    const weeks = cur.weeks.filter((w) => w.from <= el && w.ls != null).map((w) => ({ ...w, gmv: w.ls + w.sv + w.sl }));
+    // minggu periode, target periode dan pembanding = aturan INT (weeksOf, gmvTarget, prevCompare/cmpWeeks)
+    const hasW = (mo, n) => mo.weeks.some((w) => w.n === n && w.ls != null);
+    const wsN = cur.weeks.filter((w) => (cur.complete || w.n <= (cur.lastWeek || cur.weeks.length)) && w.ls != null).map((w) => w.n);
+    const weeks = cur.weeks.filter((w) => wsN.includes(w.n)).map((w) => ({ ...w, gmv: w.ls + w.sv + w.sl }));
     const wkOK = weeks.length > 0 && weeks.every((w) => w.target > 0);
-    const tTo = !target ? 0 : full ? target : wkOK ? sum(weeks, (w) => w.target * Math.min(1, (Math.min(w.to, el) - w.from + 1) / (w.to - w.from + 1))) : target * el / cur.days;
+    const wT = (w) => (w.target != null ? w.target : target ? target * (w.to - w.from + 1) / cur.days : 0);
+    const tTo = !target && !weeks.some((w) => w.target) ? 0 : sum(weeks, wT);
     const all = creatorsOf(cur), cr = all.filter((c) => total(c) > 0).sort((a, c) => total(c) - total(a));
     const before = new Map(prev ? creatorsOf(prev).map((c) => [c.u.toLowerCase(), c]) : []);
     const newC = prev ? cr.filter((c) => !before.has(c.u.toLowerCase()) || total(before.get(c.u.toLowerCase())) === 0) : [];
-    // pembanding: bulan penuh vs bulan penuh; bulan berjalan vs tanggal yang sama bulan lalu (data harian)
+    // minggu kosong di tengah periode (INT curGaps) -> tidak dibandingkan
+    const gaps = cur.weeks.filter((w) => (cur.complete || w.n < cur.lastWeek) && !(w.ls != null && (w.ls + w.sv + w.sl > 0 || w.vid > 0 || w.live > 0))).length;
     let cmp = null;
-    if (prev && full && prev.cutoff >= prev.days) cmp = { label: BULAN[prev.m], a: gmv, b: prev.kpi.gmv[1], tip: 'Total bulan penuh.' };
-    else if (prev && el) {
-      const to = Math.min(el, prev.days), a = daySum(cur, el), c = daySum(prev, to);
-      if (a != null && c) cmp = { label: `1–${to} ${BLN[prev.m]}`, a, b: c, tip: `Tanggal yang sama: 1–${el} ${BLN[cur.m]} dibanding 1–${to} ${BLN[prev.m]}, dari data transaksi harian. Bisa sedikit beda dari total bulan.` };
+    if (prev && !prev.broken && !gaps && wsN.length) {
+      const pws = full && cur.complete ? prev.weeks.filter((w) => w.ls != null).map((w) => w.n) : wsN.filter((n) => hasW(prev, n));
+      const okAll = full && cur.complete ? pws.length === prev.weeks.length : pws.length === wsN.length;
+      if (pws.length && okAll) {
+        const b2 = sum(prev.weeks.filter((w) => pws.includes(w.n)), (w) => w.ls + w.sv + w.sl);
+        const whole = (full && cur.complete) || wsN.length === cur.weeks.length;
+        const wl = (ns) => (ns.length === 1 ? 'W' + ns[0] : `W${ns[0]}-W${ns[ns.length - 1]}`);
+        cmp = { label: whole ? BLN[prev.m] : `${BLN[prev.m]} ${wl(pws)}`, a: sum(weeks, (w) => w.gmv), b: b2, tip: whole ? 'Total bulan penuh.' : `Minggu yang sama: ${wl(wsN)} ${BLN[cur.m]} dibanding ${wl(pws)} ${BLN[prev.m]}.` };
+      }
     }
     return { cur, prev, el, full, gmv, target, tTo, wkOK, weeks, all, cr, newC, cmp, M: BLN[cur.m], per: full ? `${BULAN[cur.m]}` : `1–${el} ${BLN[cur.m]}` };
   }
@@ -133,10 +144,10 @@
 
   // ---------- Ringkasan ----------
   function hero(A) {
-    const { cur, gmv, el } = A, lastW = A.weeks.length ? A.weeks[A.weeks.length - 1].n : 0, upto = A.full ? 'bulan' : `s.d. ${el} ${A.M}`;
+    const { cur, gmv, el } = A, lastW = A.weeks.length ? A.weeks[A.weeks.length - 1].n : 0, upto = A.full ? 'bulan' : lastW ? `s.d. W${lastW}` : `s.d. ${el} ${A.M}`;
     const parts = CH.map((c) => [c, cur.channels[c.k]]), mixSum = sum(parts, (p) => Math.max(0, p[1]));
     const stats = [
-      ...(A.full ? [] : [[`Target ${upto}${info(A.wkOK ? 'Jumlah target mingguan; minggu yang sedang berjalan dihitung sebagian sesuai hari yang sudah lewat.' : 'Target bulan dibagi rata per hari.')}`, A.tTo ? rp(A.tTo) : '—']]),
+      ...(A.full ? [] : [[`Target ${upto}${info(A.wkOK ? 'Jumlah target mingguan sampai minggu terakhir yang ada datanya (sama dengan dashboard internal).' : 'Target bulan dibagi per hari, dijumlah sampai minggu terakhir yang ada datanya.')}`, A.tTo ? rp(A.tTo) : '—']]),
       ['Target bulan', A.target ? rp(A.target) : 'Belum ada'], ['Rata-rata per creator ber-GMV', rp(A.cr.length ? gmv / A.cr.length : 0)]];
     return `<section class="hero" aria-label="Ringkasan GMV"><div class="hmain">
       <div class="hlabel">GMV ${A.full ? BULAN[cur.m] : lastW ? `s.d. minggu ${lastW}` : upto}${info(`Jumlah GMV per creator bulan ${BULAN[cur.m]}, data sampai ${el} ${A.M}. Gabungan Live, Video dan Sharelink.`)}</div>
